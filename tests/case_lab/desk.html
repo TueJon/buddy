@@ -1,0 +1,150 @@
+<!doctype html><meta charset="utf-8"><title>Drawn desktop</title><style>
+*{box-sizing:border-box;margin:0;user-select:none}body{overflow:hidden;background:#2b3245;font:13px Ubuntu,Cantarell,'Noto Sans',sans-serif;color:#222;height:100vh;cursor:default}
+.top{height:28px;background:#111;color:#eee;display:flex;justify-content:space-between;align-items:center;padding:0 12px;font-size:12px}
+.win{position:absolute;background:#fafafa;border-radius:9px;overflow:hidden;box-shadow:0 5px 24px #0008;display:flex;flex-direction:column}.win.on{outline:2px solid #e95420}
+.bar{height:34px;flex:none;background:#e4e4e6;display:flex;align-items:center;padding:0 8px;gap:3px;font-size:12.5px;white-space:nowrap;overflow:hidden}
+.tab{padding:5px 8px;border-radius:6px;display:inline-flex;gap:6px;align-items:center}.tab.on{background:#fff}.sp{flex:1}.ic{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;flex:none;font-size:13px;color:#444}
+.x{width:14px;height:14px;font-size:10px;display:inline-flex;align-items:center;justify-content:center;color:#666}.body{display:flex;flex:1;min-height:0;position:relative}.side{width:190px;background:#f0f0f2;border-right:1px solid #ddd;padding:6px;flex:none}
+.side>div{height:26px;line-height:26px;padding:0 8px;border-radius:5px;white-space:nowrap;overflow:hidden}.sel{background:#dbe7ff!important}.main{flex:1;min-width:0;overflow:hidden;position:relative}
+.row{display:flex;align-items:center;gap:9px;height:29px;padding:0 9px;border-bottom:1px solid #e6e6e8;white-space:nowrap;overflow:hidden}.box{width:14px;height:14px;border:1px solid #888;border-radius:3px;background:#fff;flex:none;font-size:10px;line-height:12px;text-align:center}
+.dim{color:#777}.btn{display:inline-flex;align-items:center;height:26px;padding:0 11px;border:1px solid #c8c8cc;border-radius:6px;background:#fff}.field{border:1px solid #bbb;border-radius:6px;min-height:28px;padding:5px 8px;background:#fff;white-space:pre-wrap}.field.on{border-color:#e95420}
+.caret{border-left:2px solid #e95420;margin-left:1px}.mono{font:12.5px/17px 'Ubuntu Mono','DejaVu Sans Mono',monospace;white-space:pre}.term{background:#1d1f28;color:#d8dee9;padding:7px;flex:1;overflow:hidden}
+.load{position:absolute;inset:0;background:#fafafae0;display:flex;align-items:center;justify-content:center;color:#666;font-size:15px}.menu{position:absolute;background:#fff;border:1px solid #bbb;border-radius:7px;box-shadow:0 4px 14px #0005;padding:4px;z-index:9;right:12px}.menu div{height:26px;line-height:26px;padding:0 14px}
+.over{position:absolute;inset:28px 0 0 0;background:#20242fee;color:#fff;display:flex;flex-direction:column;align-items:center;padding-top:60px;gap:18px;z-index:20}.over .field{width:420px;color:#222}.tog{width:38px;height:20px;border-radius:10px;background:#bbb;display:inline-block;position:relative}.tog.on{background:#e95420}.tog:after{content:"";position:absolute;width:16px;height:16px;border-radius:8px;background:#fff;top:2px;left:2px}.tog.on:after{left:20px}
+.day{border:1px solid #e3e3e6;height:74px;padding:4px;overflow:hidden;font-size:11px}.fresh{animation:in .18s}@keyframes in{from{opacity:.2;transform:translateY(8px)}to{opacity:1}}
+</style><body><script>
+"use strict";
+// State is flat, so that a case can be judged by comparing it before and after.
+let S = {}, C = {windows:[]}, F = null, A = null, over = null, menu = null, loading = {}, fresh = null, changed = 0, version = 0, tick = 0;
+const log = [], esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+const mark = () => { changed = Date.now(); version++; };
+const put = (k, v) => { S[k] = v; log.push([Date.now(), k, v]); };
+// Every program reacts after its own while, with a busy sign when it takes long.
+let seed = 1; const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+function later(w, kind, fn) {
+  const [low, high] = {quick:[20, 90], page:[250, 1300], app:[300, 800]}[kind], ms = (low + random() * (high - low)) * (C.slow || 1);
+  if (ms > 160) setTimeout(() => { if (loading[w] !== undefined) { loading[w] = true; paint(); } }, 90), loading[w] = false;
+  setTimeout(() => { delete loading[w]; fn(); fresh = kind === "quick" ? null : w; paint(); if (fresh) setTimeout(mark, 180); fresh = null; }, ms);
+}
+const d = (what, html, cls = "", style = "") => `<span data-do="${esc(what)}" class="${cls}" style="${style}">${html}</span>`;
+const text = k => esc(S[k] || "") + (F === k ? '<span class="caret"></span>' : "");
+const field = (k, hint, style = "") => d("focus|" + k, S[k] || F === k ? text(k) : `<span class="dim">${hint}</span>`, "field" + (F === k ? " on" : ""), "display:block;" + style);
+const APPS = {
+  mail: {title:() => "Posteingang – Mail", html(w, c) {
+    const open = S[w + ".open"], m = c.mails[open];
+    const list = c.mails.map((m, i) => S[`${w}.gone.${i}`] ? "" : `<div class="row ${open === i ? "sel" : ""}">${d(`flip|${w}.check.${i}`, S[`${w}.check.${i}`] ? "✓" : "", "box")}${d(`flip|${w}.star.${i}`, S[`${w}.star.${i}`] ? "★" : "☆", "ic")}${d(`open|${w}|${i}`, `<b style="display:inline-block;width:118px">${m[0]}</b> ${m[1]}`, "sp", "height:27px;line-height:27px;overflow:hidden")}${d(`gone|${w}|${i}|archiv`, "🗄", "ic")}${d(`gone|${w}|${i}|papierkorb`, "🗑", "ic")}<span class="dim">${m[2]}</span></div>`).join("");
+    const view = m ? `<div style="padding:14px;border-left:1px solid #ddd;height:100%"><h3>${m[1]}</h3><p class="dim">von ${m[0]}</p><p style="margin:12px 0">${m[3]}</p>${S[w + ".replying"] ? field(w + ".reply", "Antwort schreiben", "height:110px") + `<p style="margin-top:8px">${d(`send|${w}`, "Senden", "btn")} ${d(`drop|${w}`, "Verwerfen", "btn")}</p>` : d(`reply|${w}`, "Antworten", "btn") + " " + d(`gone|${w}|${open}|archiv`, "Archivieren", "btn") + " " + d(`gone|${w}|${open}|papierkorb`, "Löschen", "btn")}</div>` : "";
+    return `<div class="main" style="flex:1.25">${list}</div>${view ? `<div class="main">${view}</div>` : ""}`; }},
+  chat: {title:() => "Chat", html(w, c) {
+    const who = S[w + ".with"] ?? 0;
+    return `<div class="side">${c.people.map((p, i) => d(`with|${w}|${i}`, p, i === who ? "sel" : "", "display:block;height:28px;line-height:28px;padding:0 8px;border-radius:5px")).join("")}</div><div class="main" style="padding:12px"><h3>${c.people[who]}</h3><p class="dim" style="margin:10px 0">${c.last[who]}</p>${(S[`${w}.sent.${who}`] || []).map(t => `<p style="text-align:right;margin:4px"><span class="btn" style="background:#dbe7ff">${esc(t)}</span></p>`).join("")}<div style="position:absolute;left:12px;right:12px;bottom:12px;display:flex;gap:8px">${field(`${w}.draft.${who}`, "Nachricht schreiben", "flex:1")}${d(`say|${w}`, "Senden ➤", "btn")}</div></div>`; }},
+  term: {title:(w, c) => c.tabs.map((t, i) => d(`tab|${w}|${i}`, t, "tab" + ((S[w + ".tab"] ?? 0) === i ? " on" : ""))).join(""), html(w, c) {
+    const i = S[w + ".tab"] ?? 0, lines = [...c.out[i], ...(S[`${w}.ran.${i}`] || []).flatMap(r => ["$ " + r, r === "ls" ? "build  docs  src  README.md" : "fertig."])];
+    return d(`focus|${w}.line.${i}`, esc(lines.slice(-24).join("\n")) + "\n$ " + text(`${w}.line.${i}`), "term mono"); }},
+  files: {title:() => '<span class="ic">‹</span><span class="tab on">Dokumente</span>', html(w, c) {
+    return `<div class="side">${["Zuletzt", "Dokumente", "Downloads", "Bilder"].map(n => d(`folder|${w}|${n}`, n, (S[w + ".folder"] || "Dokumente") === n ? "sel" : "", "display:block;height:26px;line-height:26px;padding:0 8px")).join("")}</div><div class="main">${c.names.map((n, i) => S[`${w}.gone.${i}`] ? "" : `<div class="row ${S[w + ".sel"] === i ? "sel" : ""}">${d(`sel|${w}|${i}`, (n.includes(".") ? "📄 " : "📁 ") + n, "sp", "height:27px;line-height:27px")}<span class="dim">${17 + i * 31} kB</span>${d(`menu|${w}|${i}`, "⋮", "ic")}</div>${menu === w + i ? `<div class="menu">${["Öffnen", "Umbenennen", "Kopieren", "In den Papierkorb"].map(m => d(`file|${w}|${i}|${m}`, m, "", "display:block;height:26px;line-height:26px;padding:0 14px")).join("")}</div>` : ""}`).join("")}${S[w + ".opened"] !== undefined ? `<div style="padding:14px" class="dim">Geöffnet: ${c.names[S[w + ".opened"]]}</div>` : ""}</div>`; }},
+  web: {title:(w, c) => tabs(w, c).map((t, i) => t.closed ? "" : d(`tab|${w}|${i}`, esc(t.title) + " " + d(`shut|${w}|${i}`, "✕", "x"), "tab" + ((S[w + ".tab"] ?? 0) === i ? " on" : ""))).join("") + d(`new|${w}`, "＋", "ic"), html(w, c) {
+    const i = S[w + ".tab"] ?? 0, t = tabs(w, c)[i], url = S[`${w}.url.${i}`] || t?.url || "";
+    const page = SITES[Object.keys(SITES).find(k => url.includes(k))] || (url ? `<h2>${esc(url)}</h2><p class="dim">Seite geladen.</p>` : "<h2 class=dim>Neuer Tab</h2>");
+    return `<div class="main"><div class="row" style="height:36px;background:#f0f0f2">${d(`load|${w}`, "↻", "ic")}${d(`focus|${w}.addr`, F === w + ".addr" ? text(w + ".addr") : esc(url) || "Adresse eingeben", "field sp")}${d(`flip|${w}.mark.${i}`, S[`${w}.mark.${i}`] ? "★" : "☆", "ic")}</div><div style="padding:16px;line-height:1.9">${typeof page === "function" ? page(w) : page}</div></div>`; }},
+  editor: {title:(w, c) => c.open.map((f, i) => S[`${w}.shut.${i}`] ? "" : d(`file|${w}|${i}|tab`, c.files[f] + " " + d(`flip|${w}.shut.${i}`, "✕", "x"), "tab" + ((S[w + ".file"] ?? c.open[0]) === f ? " on" : ""))).join("") + `<span class="sp"></span>` + d(`run|${w}`, "▶", "ic"), html(w, c) {
+    const f = S[w + ".file"] ?? c.open[0];
+    return `<div class="side">${c.files.map((n, i) => d(`show|${w}|${i}`, n, i === f ? "sel" : "", "display:block;height:23px;line-height:23px;padding:0 8px")).join("")}</div><div class="main mono" style="background:#fff;padding:6px">${c.code[f % c.code.length].map((l, i) => `<div>${d(`flip|${w}.stop.${i + 1}`, S[`${w}.stop.${i + 1}`] ? " ● " : String(i + 1).padStart(3), "dim")}  ${esc(l)}</div>`).join("")}</div>`; }},
+  settings: {title:() => "Einstellungen", html(w, c) {
+    const s = S[w + ".section"] ?? "WLAN", rows = {WLAN:["WLAN", "Automatisch verbinden"], Bluetooth:["Bluetooth", "Sichtbar für andere"], Anzeige:["Nachtlicht", "Dunkles Design"], Ton:["Systemklänge", "Stummschalten"], Energie:["Stromsparmodus", "Prozent anzeigen"], Benachrichtigungen:["Bitte nicht stören", "Am Sperrbildschirm zeigen"]};
+    return `<div class="side">${Object.keys(rows).map(n => d(`section|${w}|${n}`, n, n === s ? "sel" : "", "display:block;height:28px;line-height:28px;padding:0 8px;border-radius:5px")).join("")}</div><div class="main" style="padding:16px"><h3>${s}</h3>${rows[s].map(n => `<div class="row" style="height:42px"><span class="sp">${n}</span>${d(`flip|${w}.${n}`, "", "tog" + (S[`${w}.${n}`] ? " on" : ""))}</div>`).join("")}</div>`; }},
+  music: {title:() => "Musik", html(w, c) {
+    return `<div class="main">${c.songs.map((s, i) => `<div class="row ${S[w + ".song"] === i ? "sel" : ""}">${d(`song|${w}|${i}`, "▶", "ic")}<span class="sp">${s}</span>${d(`flip|${w}.like.${i}`, S[`${w}.like.${i}`] ? "♥" : "♡", "ic")}<span class="dim">3:${10 + i * 4}</span></div>`).join("")}<div style="position:absolute;bottom:0;left:0;right:0;height:46px;background:#eee;display:flex;align-items:center;justify-content:center;gap:16px">${d(`skip|${w}|-1`, "⏮", "ic")}${d(`flip|${w}.playing`, S[w + ".playing"] ? "⏸" : "▶", "ic")}${d(`skip|${w}|1`, "⏭", "ic")}${d(`flip|${w}.shuffle`, "🔀", "ic", S[w + ".shuffle"] ? "background:#ffd6c6" : "")}</div></div>`; }},
+  calendar: {title:() => "Kalender", html(w, c) {
+    const m = S[w + ".month"] ?? 11, names = "Jänner|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember".split("|");
+    return `<div class="main" style="padding:8px"><div style="display:flex;align-items:center;gap:8px;height:32px">${d(`month|${w}|-1`, "‹", "ic")}<b>${names[(m + 12) % 12]} ${m > 11 ? 2027 : 2026}</b>${d(`month|${w}|1`, "›", "ic")}</div><div style="display:grid;grid-template-columns:repeat(7,1fr)">${[...Array(31)].map((_, i) => d(`day|${w}|${i + 1}`, `${i + 1}${m === 11 && c.events[i + 1] ? `<br><b>${c.events[i + 1]}</b>` : ""}`, "day" + (S[w + ".day"] === i + 1 ? " sel" : ""))).join("")}</div></div>`; }},
+  video: {title:() => "Live-Bild – Einfahrt", html:() => `<div class="main" style="background:#0b2230;color:#9fd"><div id="film" style="position:absolute;width:70px;height:70px;border-radius:35px;background:#3a8;left:${tick * 9 % 400}px;top:${90 + Math.sin(tick / 5) * 60}px"></div><p style="padding:10px">Kamera 1 · ${tick}</p></div>`},
+};
+const tabs = (w, c) => [...c.tabs.map((t, i) => ({...t, closed:S[`${w}.shut.${i}`]})), ...[...Array(S[w + ".extra"] || 0)].map((_, k) => ({title:S[`${w}.url.${c.tabs.length + k}`] || "Neuer Tab", url:"", closed:S[`${w}.shut.${c.tabs.length + k}`]}))];
+const go = (w, name, to) => d(`go|${w}|${to}`, name, "", "color:#0645ad;text-decoration:underline;margin-right:16px");
+const SITES = {
+  "tickets.example": w => `<h2>Tickets</h2>${[4471, 4417, 4714, 4741, 4174].map((n, i) => `<div class="row"><span class="dim">#${n}</span><span class="sp">${["Login hängt", "Export leer", "Suche langsam", "Druck abgeschnitten", "Login Fehler 500"][i]}</span>${d(`flip|${w}.done.${n}`, S[`${w}.done.${n}`] ? "✔" : "✓", "ic", S[`${w}.done.${n}`] ? "background:#bfe8c5" : "")}${d(`go|${w}|tickets.example/${n}/edit`, "✎", "ic")}</div>`).join("")}`,
+  "news.example": w => `<h2>Nachrichten</h2><p>${go(w, "Neue Brücke eröffnet", "bruecke.example")}</p><p>${go(w, "Schnee bis ins Tal", "schnee.example")}</p><p>${go(w, "Museum zeigt alte Karten", "karten.example")}</p>`,
+  "wetter.example": "<h2>Wetter Klagenfurt</h2><p>Heute 4 Grad, morgen 7 Grad, Freitag minus 2 Grad.</p>",
+  "bahn.example": w => `<h2>Fahrplan nach Wien</h2><p>Railjet 632, ab 10:25, Gleis 4</p><p>Railjet 634, ab 12:25, Gleis 7</p><p>${go(w, "Frühere Züge", "bahn.example/frueher")} ${go(w, "Spätere Züge", "bahn.example/spaeter")}</p>`,
+  "wiki.example": w => `<h2>Handbuch</h2><p>${go(w, "Installation", "wiki.example/installation")} ${go(w, "Sicherung", "wiki.example/sicherung")} ${go(w, "Fehlersuche", "wiki.example/fehlersuche")}</p>`,
+};
+function paint() {
+  const wins = C.windows.filter(w => !S[w.id + ".closed"]).map(w => {
+    const app = APPS[w.app], tile = S[w.id + ".tile"], W = innerWidth, H = innerHeight - 28;
+    const [x, y, ww, h] = tile === "left" ? [4, 32, W / 2 - 6, H - 8] : tile === "right" ? [W / 2 + 2, 32, W / 2 - 6, H - 8] : [w.x, w.y, w.w, w.h];
+    return `<div class="win ${A === w.id ? "on" : ""} ${fresh === w.id ? "fresh" : ""}" data-win="${w.id}" style="left:${x}px;top:${y}px;width:${ww}px;height:${h}px"><div class="bar">${app.title(w.id, w)}<span class="sp"></span><span class="ic">–</span>${d(`close|${w.id}`, "✕", "ic")}</div><div class="body">${app.html(w.id, w)}${loading[w.id] ? '<div class="load">Wird geladen …</div>' : ""}</div></div>`;
+  }).join("");
+  const found = over !== null && over ? ["Rechner", "Kamera", "Texteditor", "Uhren", "Karten", "Systemüberwachung"].filter(n => n.toLowerCase().startsWith(over.toLowerCase())) : [];
+  document.body.innerHTML = `<div class="top"><span>Aktivitäten</span><span>Mi 23. Dez 18:42</span><span>🔊 🔋 ⏻</span></div>${wins}${S["desk.app"] ? `<div class="win on ${fresh === "desk" ? "fresh" : ""}" style="left:30%;top:20%;width:40%;height:45%"><div class="bar">${S["desk.app"]}</div><div class="body" style="align-items:center;justify-content:center"><h2>${S["desk.app"]}</h2></div></div>` : ""}${over !== null ? `<div class="over"><div class="field on">${esc(over) || '<span class="dim">Suchbegriff eingeben</span>'}<span class="caret"></span></div>${found.map((n, i) => d(`launch|${n}`, n, "btn", "color:#222" + (i ? "" : ";outline:3px solid #e95420"))).join("")}</div>` : ""}`;
+  mark();
+}
+const DO = {
+  focus:(k) => { F = k; }, flip:k => put(k, !S[k]),
+  open:(w, i) => later(w, "app", () => { put(w + ".open", +i); put(w + ".replying", false); }),
+  gone:(w, i, to) => { put(`${w}.gone.${i}`, to); if (S[w + ".open"] === +i) put(w + ".open", null); },
+  reply:w => later(w, "quick", () => { put(w + ".replying", true); F = w + ".reply"; }),
+  send:w => { if (S[w + ".reply"]) { put(w + ".sent", [S[w + ".open"], S[w + ".reply"]]); put(w + ".reply", ""); put(w + ".replying", false); F = null; } },
+  drop:w => { put(w + ".reply", ""); put(w + ".replying", false); F = null; },
+  with:(w, i) => later(w, "quick", () => { put(w + ".with", +i); F = `${w}.draft.${i}`; }),
+  say:w => { const i = S[w + ".with"] ?? 0, k = `${w}.draft.${i}`; if (S[k]) { put(`${w}.sent.${i}`, [...(S[`${w}.sent.${i}`] || []), S[k]]); put(k, ""); } F = k; },
+  tab:(w, i) => { put(w + ".tab", +i); const c = C.windows.find(x => x.id === w); F = c.app === "term" ? `${w}.line.${i}` : null; },
+  shut:(w, i) => { const c = C.windows.find(x => x.id === w); put(`${w}.shut.${i}`, true); if ((S[w + ".tab"] ?? 0) === +i) { const n = tabs(w, c).findIndex(t => !t.closed); put(w + ".tab", Math.max(n, 0)); } },
+  new:w => { const c = C.windows.find(x => x.id === w); put(w + ".extra", (S[w + ".extra"] || 0) + 1); put(w + ".tab", c.tabs.length + S[w + ".extra"] - 1); put(w + ".addr", ""); F = w + ".addr"; },
+  go:(w, url) => later(w, "page", () => put(`${w}.url.${S[w + ".tab"] ?? 0}`, url)), load:w => later(w, "page", () => put(w + ".loads", (S[w + ".loads"] || 0) + 1)),
+  folder:(w, n) => later(w, "quick", () => put(w + ".folder", n)), sel:(w, i) => put(w + ".sel", +i), menu:(w, i) => { menu = w + i; }, 
+  file:(w, i, m) => { if (m === "tab") return put(w + ".file", C.windows.find(x => x.id === w).open[i]); if (m === "Öffnen") return later(w, "app", () => put(w + ".opened", +i)); if (m === "In den Papierkorb") return put(`${w}.gone.${i}`, "papierkorb"); put(`${w}.${m}`, +i); },
+  show:(w, i) => later(w, "quick", () => put(w + ".file", +i)), run:w => put(w + ".run", (S[w + ".run"] || 0) + 1),
+  section:(w, n) => later(w, "quick", () => put(w + ".section", n)), song:(w, i) => { put(w + ".song", +i); put(w + ".playing", true); }, skip:(w, by) => put(w + ".song", (S[w + ".song"] ?? 0) + +by),
+  month:(w, by) => put(w + ".month", (S[w + ".month"] ?? 11) + +by), day:(w, n) => put(w + ".day", +n), close:w => put(w + ".closed", true),
+  launch:n => { over = null; later("desk", "app", () => put("desk.app", n)); },
+};
+const hit = e => e.target.closest("[data-do]")?.dataset.do;
+addEventListener("mousedown", e => { A = e.target.closest("[data-win]")?.dataset.win ?? A; });
+addEventListener("click", e => {
+  const what = hit(e), old = menu; menu = null;
+  if (what) { const [name, ...rest] = what.split("|"); if (name !== "focus") F = F && F.startsWith(A + ".") && name !== "flip" ? F : null; DO[name](...rest); }
+  else if (old === null) F = null;
+  if (what && !what.startsWith("menu")) menu = null;
+  paint();
+});
+addEventListener("dblclick", e => { const what = hit(e); if (what?.startsWith("sel|")) { const [, w, i] = what.split("|"); later(w, "app", () => put(w + ".opened", +i)); } });
+addEventListener("keydown", e => {
+  e.preventDefault();
+  const c = C.windows.find(w => w.id === A), key = e.key, web = c?.app === "web", now = A && (S[A + ".tab"] ?? 0);
+  if (key === "Meta") { window.meta = true; return; }
+  if (e.metaKey) { window.meta = false; if (/^Arrow(Left|Right)$/.test(key) && A) put(A + ".tile", key.slice(5).toLowerCase()); return paint(); }
+  if (e.altKey && key === "F4") { if (A) put(A + ".closed", true); return paint(); }
+  if (over !== null) {
+    if (key === "Escape") over = null; else if (key === "Backspace") over = over.slice(0, -1);
+    else if (key === "Enter") { const n = ["Rechner", "Kamera", "Texteditor", "Uhren", "Karten", "Systemüberwachung"].find(n => over && n.toLowerCase().startsWith(over.toLowerCase())); if (n) return DO.launch(n), paint(); }
+    else if (key.length === 1 && !e.ctrlKey) over += key;
+    return paint();
+  }
+  if (e.ctrlKey) {
+    const k = key.toLowerCase();
+    if (web && k === "w") DO.shut(A, now); if (web && k === "t") DO.new(A); if (web && k === "l") { F = A + ".addr"; S[F] = ""; } if (web && k === "r") DO.load(A);
+    if (k === "u" && F) put(F, ""); if (k === "a" && F) window.all = F; if (k === "s" && c?.app === "editor") put(A + ".saved", true);
+    if (/^page(up|down)$/.test(k) && c?.tabs) DO.tab(A, (now + (k === "pagedown" ? 1 : -1) + c.tabs.length) % c.tabs.length);
+    if (k === "tab" && c?.tabs) DO.tab(A, (now + 1) % c.tabs.length);
+    return paint();
+  }
+  if (key === "Escape") { menu = null; F = null; return paint(); }
+  if (web && key === "F5") { DO.load(A); return paint(); }
+  if (c?.app === "music" && key === " " && !F) { DO.flip(A + ".playing"); return paint(); }
+  if (!F) return;
+  if (key === "Enter") {
+    if (F.includes(".line.")) { const i = F.split(".").pop(), w = F.split(".")[0]; if (S[F]) { put(`${w}.ran.${i}`, [...(S[`${w}.ran.${i}`] || []), S[F]]); put(F, ""); } }
+    else if (F.endsWith(".addr")) { const w = F.slice(0, -5), to = S[F]; F = null; if (to) DO.go(w, to); }
+    else if (F.includes(".draft.") && !e.shiftKey) DO.say(F.split(".")[0]);
+    else put(F, (S[F] || "") + "\n");
+  } else if (key === "Backspace") put(F, window.all === F ? "" : (S[F] || "").slice(0, -1));
+  else if (key.length === 1) put(F, (window.all === F ? "" : S[F] || "") + key);
+  window.all = null; paint();
+});
+addEventListener("keyup", e => { if (e.key === "Meta" && window.meta) { window.meta = false; over = over === null ? "" : null; paint(); } });
+window.setup = c => { C = c; S = structuredClone(c.state || {}); seed = c.seed || 7; A = c.active || null; F = c.focus || null; paint(); if (c.windows.some(w => w.app === "video")) setInterval(() => { tick++; const f = document.getElementById("film"); if (f) { f.style.left = tick * 9 % 400 + "px"; f.style.top = 90 + Math.sin(tick / 5) * 60 + "px"; } window.moving = Date.now(); }, 66); };
+window.deskState = () => ({now:Date.now(), changed, version, moving:window.moving || 0});
+window.places = () => [...document.querySelectorAll("[data-do]")].map(e => { const b = e.getBoundingClientRect(); return [e.dataset.do, b.x, b.y, b.width, b.height]; });
+window.under = (x, y) => document.elementFromPoint(x, y)?.closest("[data-do]")?.dataset.do || null;
+</script></body>
