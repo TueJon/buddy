@@ -49,6 +49,27 @@ class Android(unittest.TestCase):
         sent, result = self.session(False)
         self.assertEqual((sent, len(result["asked"])), ([], 1))
 
+    def test_a_tap_follows_an_element_that_moved(self):
+        there = {"label": "Go", "kind": "Button", "tap": True, "enabled": True, "states": [], "editable": False, "x": 5, "y": 5}
+        for later, taps in ((there | {"y": 90}, [90]), (there | {"label": "Buy"}, [])):
+            screens, sent, plans = [[there]], [], [["tap 1"], []]
+
+            class Phone:
+                apps = {}
+                read = lambda self: screens.pop(0) if screens else [later]
+                shell = lambda self, command: ""
+                send = lambda self, name, value: sent.append(value["y"])
+
+            class Planner:
+                idle = {}
+
+                def ask(self, *_):
+                    steps = plans.pop(0)
+                    return {"seen": "", "steps": steps, "done": not steps, "say": ""}
+
+            run(Phone(), Planner(), "x", log=str, guide="")
+            self.assertEqual(sent, taps)
+
     def test_a_private_app_is_neither_read_nor_used(self):
         sent, seen, plans = [], [], [["tap 1", "open x"], ["key enter"], ["open x"], []]
 

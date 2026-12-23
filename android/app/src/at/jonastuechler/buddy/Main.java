@@ -77,6 +77,8 @@ public final class Main extends Activity {
         page.addView(stop, new LinearLayout.LayoutParams(-1, dp(56)));
         talk = button("Sprechen", v -> listen());
         talk.setTextSize(22);
+        accent(talk);
+        accent(yes);
         page.addView(talk, new LinearLayout.LayoutParams(-1, dp(96)));
         typed = new EditText(this);
         typed.setHint("Oder schreiben");
@@ -181,6 +183,14 @@ public final class Main extends Activity {
     private Intent session(String action) { return new Intent(this, Session.class).setAction(action); }
     private void send(String action) { startService(session(action)); }
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+
+    private void accent(Button b) {
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setColor(0xFF2F5BEA);
+        shape.setCornerRadius(dp(24));
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40FFFFFF), shape, null));
+        b.setTextColor(0xFFFFFFFF);
+    }
 
     private Button button(String text, View.OnClickListener click) {
         Button b = new Button(this);

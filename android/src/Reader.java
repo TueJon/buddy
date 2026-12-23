@@ -7,7 +7,7 @@ import org.xmlpull.v1.XmlSerializer;
 
 /**
  * An empty line prints the active window as one line of XML. "text BASE64" puts UTF-8 text into the focused
- * field, which also covers umlauts that "input text" cannot type. Runs as shell, nothing is installed.
+ * field, which also covers umlauts that "input text" cannot type. "enter" presses the enter key of the keyboard there. Runs as shell, nothing is installed.
  */
 public final class Reader {
     public static void main(String[] args) throws Exception {
@@ -21,6 +21,13 @@ public final class Reader {
         for (String line; (line = in.readLine()) != null; ) {
             if (line.startsWith("text ")) {
                 out.println(fill(ui, line.substring(5)) ? "ok" : "no");
+                continue;
+            }
+            if (line.equals("enter")) {
+                AccessibilityNodeInfo field = ui.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+                boolean sent = field != null && field.isEditable()
+                    && field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+                out.println(sent ? "ok" : "no");
                 continue;
             }
             try { ui.waitForIdle(200, 1500); } catch (java.util.concurrent.TimeoutException busy) { }
@@ -41,7 +48,7 @@ public final class Reader {
 
     static boolean fill(UiAutomation ui, String code) {
         String text = new String(android.util.Base64.decode(code, 0), StandardCharsets.UTF_8);
-        for (int attempt = 0; attempt < 10; attempt++) {
+        for (int attempt = 0; attempt < 25; attempt++) {
             AccessibilityNodeInfo field = ui.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
             if (field != null && field.isEditable() && !field.isPassword()) {
                 android.os.Bundle value = new android.os.Bundle();
