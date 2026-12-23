@@ -326,11 +326,21 @@ def run(device, codex, request, *, picture=False, model="gpt-6.1-terra", limit=2
             if not confirm(question):
                 history.append(f"- {step}{note}: the user said NO, this was not tapped")
                 return False
-            # The screen may have changed while the user was thinking.
-            now = [i for i in device.read() if i["label"] == value["label"] and i["tap"]]
-            if len(now) != 1 or [i["label"] for i in device.read() if i["editable"] and i["label"]] != fields:
-                history.append(f"- {step}{note}: held back, the screen changed")
-                return False
+            # The answer came from a notification or the Buddy app, which now makes way. After
+            # that the same button and the same text must be there, or nothing is sent.
+            until = time.monotonic() + 5
+            while True:
+                try:
+                    there = device.read()
+                except Hidden:
+                    there = []
+                now = [i for i in there if i["label"] == value["label"] and i["tap"]]
+                if len(now) == 1 and [i["label"] for i in there if i["editable"] and i["label"]] == fields:
+                    break
+                if time.monotonic() > until:
+                    history.append(f"- {step}{note}: held back, the screen changed")
+                    return False
+                time.sleep(0.3)
             value = now[0]
         elif name == "tap" and first:
             # Pages move while the planner thinks. Tap where the element is now, or not at all.

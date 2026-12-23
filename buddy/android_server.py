@@ -69,7 +69,7 @@ class Work:
             phone = self.device(entry["serial"], entry["apps"])
             phone.wake()
             result = self.work(phone, self.codex, text, log=self.log, confirm=self.ask, cancel=self.cancel)
-            self.end(result["ok"], result["say"])
+            self.end(result["ok"], "Gestoppt." if self.cancel.is_set() else result["say"])
         except Exception as error:  # The app must hear about every failure.
             self.end(False, f"Stopped: {error}"[:300])
         finally:

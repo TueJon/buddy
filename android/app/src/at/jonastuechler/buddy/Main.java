@@ -67,8 +67,8 @@ public final class Main extends Activity {
         scroll.addView(middle);
         page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        no = button("Nein", v -> send(Session.NO));
-        yes = button("Ja", v -> send(Session.YES));
+        no = button("Nein", v -> answer(Session.NO));
+        yes = button("Ja", v -> answer(Session.YES));
         LinearLayout both = row(no, 1);
         both.addView(yes, new LinearLayout.LayoutParams(0, dp(64), 1));
         question = both;
@@ -90,6 +90,9 @@ public final class Main extends Activity {
         }));
         page.addView(bottom);
         setContentView(page);
+        boolean night = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        int dark = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        getWindow().getInsetsController().setSystemBarsAppearance(night ? 0 : dark, dark);
         List<String> ask = new ArrayList<>();
         for (String p : new String[] {Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS})
             if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) ask.add(p);
@@ -181,6 +184,8 @@ public final class Main extends Activity {
 
     private SharedPreferences settings() { return Net.settings(this); }
     private Intent session(String action) { return new Intent(this, Session.class).setAction(action); }
+    /** The app that waits for the answer has to be in front again. */
+    private void answer(String action) { send(action); moveTaskToBack(true); }
     private void send(String action) { startService(session(action)); }
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
 
