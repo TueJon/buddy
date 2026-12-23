@@ -93,7 +93,7 @@ class NativeTests(unittest.TestCase):
             [(29, True), (38, True), (38, False), (29, False)],
         )
         self.assertIn(("NotifyPointerAxisDiscrete", (0, -3)), actions)
-        for bad in ["scroll 1 1 99", "key ctrl+alt+f2", "key super+l", "key a", "key foo+a"]:
+        for bad in ["scroll 1 1 99", "key ctrl+alt+f2", "key super+l", "key foo+a", "key ab"]:
             with self.assertRaises(ValueError):
                 expand({"steps": [bad]}, native=True)
 
@@ -115,16 +115,18 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(chord("ctrl+/", table), (29, 42, 8))
         self.assertEqual(chord("ctrl++", table), (29, 27))
         self.assertEqual(chord("alt+f4", table), (56, 62))
-        for bad in ("ctrl+alt+f3", "ctrl+alt+delete", "strg+alt+entf", "ctrl+alt+backspace", "win+l", "shift+a", "+", "ctrl+", ""):
+        for bad in ("ctrl+alt+f3", "ctrl+alt+delete", "strg+alt+entf", "ctrl+alt+backspace", "win+l", "ab", "+", "ctrl+", ""):
             with self.assertRaises(ValueError, msg=bad):
                 chord(bad, table)
         self.assertEqual(chord("ctrl+plus", table), (29, 27))
+        self.assertEqual((chord("W", table), chord("shift+z", table)), ((17,), (42, 21)))
         for line in ("key print", "print", "ctrl+c", "volumeup"):
             self.assertEqual(expand({"steps": [line]}, native=True)["steps"][0]["kind"], "key")
         expand({"steps": ["key ctrl+w"]}, native=True, every=False)
         for options in ({"native": True, "every": False}, {}):
-            with self.assertRaises(ValueError):
-                expand({"steps": ["key print"]}, **options)
+            for line in ("key print", "key w"):
+                with self.assertRaises(ValueError):
+                    expand({"steps": [line]}, **options)
 
     def test_media_keys(self):
         from buddy.compact import expand

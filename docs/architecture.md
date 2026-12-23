@@ -39,6 +39,8 @@ The application never sees sound or pictures. The key is only in the environment
 
 **It keeps clear of GNOME's messages.** They appear at the top centre too and take the keyboard when the pointer is there. While the window is shown they appear at the side.
 
+**It keeps full-screen windows composed.** GNOME can hand the picture of a full-screen game straight to the monitor. The recording, which uses ordinary memory, then gets no new pictures, and nothing the Shell draws is visible. The extension prevents that from the start of a session to its end. The terminal version cannot.
+
 **The keyboard belongs to the app Buddy types into.** The window takes it only for a click into its field or with Ctrl+Alt+Tab, never while an input of Buddy is running, and gives it back after sending, with Escape or after 25 seconds without a key. While it has the keyboard, `Typing` makes the service hold back new input. Buddy then plans again with the new words. Dragging asks for the pointer instead of grabbing it, because a grab would take the keyboard away too.
 
 **It cannot answer itself.** Typed text and Yes or No go through the service, which refuses them while Buddy uses the pointer and keyboard and for a second after. The window then says so and puts the text back into the field.

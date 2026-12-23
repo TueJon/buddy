@@ -126,7 +126,9 @@ EVERY_KEY = """
 Also every other key of a real keyboard: delete, insert, print, menu, f1 to f12, playpause, nexttrack, previoustrack, and any combination with ctrl, alt, shift and super, such as key ctrl+c, key ctrl+shift+t, key alt+f4 or key ctrl+plus.
 - Screenshot: key print opens the screenshot tool of GNOME with its own buttons for area, screen and window. Set the area there, then key enter takes it. It lands in the clipboard and in the Screenshots folder. Never look for another screenshot app.
 - Copy and paste: key ctrl+c and key ctrl+v, in a terminal key ctrl+shift+c and key ctrl+shift+v. In a terminal key ctrl+c interrupts the program, use it only when the user asks to stop it.
-- Next or previous workspace: key super+pagedown or key super+pageup. Next or previous tab: key ctrl+pagedown or key ctrl+pageup, also in a terminal."""
+- Next or previous workspace: key super+pagedown or key super+pageup. Next or previous tab: key ctrl+pagedown or key ctrl+pageup, also in a terminal.
+- A single letter or digit, such as key e, is for games and for shortcuts the user asks for. Text always goes with type.
+- Games: hold KEYS SECONDS keeps keys down for 0.1 to 5 seconds, such as hold w 2, hold shift+w 3 or hold space 0.5. Possible are characters, space, tab and arrows, together with shift, and ctrl or alt alone. move DX DY moves the mouse by that much without a click, to the right and down positive, at most 1000 each. That turns the view. Never click or drag to look around, a click is an action there. Go in short steps, compare the pictures and send the same step again when the goal needs more of it. If nothing moved after two, say so."""
 
 
 LISTENER = (

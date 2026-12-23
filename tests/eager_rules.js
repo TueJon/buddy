@@ -29,4 +29,8 @@ async function run(script,body,cfg={},ear=null){const calls=[],reqs=[],errs=[],h
  r=await run(q=>q.story.some(x=>x[0]==='user'&&x[1].endsWith('ja'))?{steps:['click 9 9'],effect:'deletes',confirmed:true}:{steps:['key enter'],effect:'reaches_people',say:'Schicken?'},async say=>{say('schick das');await sleep(500);say(' ja');await sleep(500)}); assert.deepEqual(r.calls,[]); assert.deepEqual(r.told,['Schicken?','Soll ich das wirklich löschen?']);
  r=await run(q=>({steps:['key enter'],effect:'reaches_people'}),async say=>{say('send it');await sleep(500)},{language:'en'}); assert.deepEqual(r.told,['Shall I send it like this?']);
  r=await run(del,async (say,a)=>{a.say('lösch die Gruppe');await sleep(500);a.say('ja');await sleep(500)}); assert.deepEqual(r.calls,[['click 9 9']]); assert.equal(r.reqs.at(-1).story.filter(x=>x[0]==='user').at(-1)[1].trim(),'ja');
+ // Walking on is the same input again. Only the chain ends it, while a single letter keeps the limit of two.
+ for(const [step,count] of [['hold w 2',12],['move 200 0',12],['key e',2]]){r=await run(()=>({steps:[step]}),async say=>{say('geh');await sleep(2400)});assert.equal(r.calls.length,count,step)}
+ // A single or held key may have left a letter in the field: Enter needs its word and nothing is rewritten.
+ for(const [text,more,count] of [['w',['key w','key enter'],2],['w',['hold shift+w 1','key enter'],2],['w',['move 5 5','key enter'],2],['w und Enter',['key w','key enter'],3],['w',['key w','rewrite hi'],2],['w',['key w','click 5 5','key enter'],4]]){r=await run(then(...more),async say=>{say(text);await sleep(900)});assert.equal(r.calls.length,count,text+more)}
  console.log('adapter ok');process.exit(0)})().catch(e=>{console.error(e);process.exit(1)});

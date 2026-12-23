@@ -42,9 +42,8 @@ def lines(folder):
 
 
 def step(data):
-    kind = data.get("kind")
-    if kind in ("click", "double_click", "right_click", "move"):
-        return f"{kind} {data.get('x')} {data.get('y')}"
+    if data.get("kind") in ("click", "double_click", "right_click", "hold", "move"):
+        return " ".join(str(value) for value in data.values())
     return json.dumps(data, ensure_ascii=False)
 
 

@@ -33,6 +33,12 @@ def expand(request, *, native=False, every=True):
             step = {"kind": kind, "x": x, "y": y, "steps": n}
         elif native and kind == "erase":
             step = {"kind": kind, "steps": int(value)}
+        elif native and every and kind == "hold":
+            keys, seconds = value.split()
+            step = {"kind": kind, "text": keys, "seconds": float(seconds)}
+        elif native and every and kind == "move":
+            dx, dy = map(int, value.split())
+            step = {"kind": kind, "dx": dx, "dy": dy}
         elif kind in ("click", "double") or (native and kind == "rightclick"):
             x, y = value.split()
             step = {"kind": kind, "x": int(x), "y": int(y)}

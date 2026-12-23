@@ -8,6 +8,7 @@ from contextlib import suppress
 from .monitors import arrange, locate
 from .mutter import RD, SC, Gio, GLib
 from .seat import emit
+from .visual import NUDGE
 
 V = GLib.Variant
 DISPLAY = "org.gnome.Mutter.DisplayConfig"
@@ -93,8 +94,8 @@ class Desktop:
         return f"pipewiresrc path={tile.node} always-copy=true"
 
     def send(self, method, pattern, args, *, interrupted=None):
-        if method == "NotifyPointerMotionRelative":
-            return
+        if method == "NotifyPointerMotionRelative" and args == NUDGE:
+            return  # Never nudge the pointer beyond the monitor.
         if method == "NotifyPointerMotionAbsolute":
             node, x, y = locate(self.tiles, *args)
             args = (self.paths[node], x, y)

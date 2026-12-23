@@ -90,7 +90,9 @@
   function follow(text, step) {
     if (step.startsWith("type ")) return text === null ? null : text + step.slice(5);
     if (step.startsWith("erase ")) return text && text.slice(0, -Number(step.slice(6)));
-    if (step === "wait" || step.startsWith("scroll ")) return text;
+    if (step === "wait" || /^(?:scroll|move) /u.test(step)) return text;
+    // A single key can be a letter in a field or a command of the app, and a held one repeats.
+    if (/^(?:hold |key (?:shift\+)?(?:\S|plus|minus)$)/iu.test(step)) return null;
     if (/^key shift\+(?:enter|return)$/iu.test(step)) return text === null ? null : text + "\n";
     if (/^key (?:print|druck|printscreen|f\d+|playpause|nexttrack|previoustrack|volume\w+|mute)$/iu.test(step)) return text;
     if (step === "key space") return text === null ? null : text + " ";
@@ -159,10 +161,12 @@
     const steps = resolve(answer.steps), key = signature(steps);
     if (!steps.length) return;
     if (steps.includes("unclear"))
-      return refuse(answer.steps, "An interruption left the typed text unclear. Read it on the screen. In a terminal, key ctrl+u clears the line.");
+      return refuse(answer.steps, "An interruption or a single key left the typed text unclear. Read it on the screen. In a terminal, key ctrl+u clears the line.");
     if (submits(steps))
       return refuse(steps, "Enter was not requested. The text stays in the field. Tell the user that it is ready.");
-    if ((sent.get(key) || 0) >= 2)
+    // Going on walking or turning is the same input again. Only the chain limits that.
+    const goesOn = steps.every(s => /^(?:hold|move) /u.test(s));
+    if (!goesOn && (sent.get(key) || 0) >= 2)
       return refuse(steps, "Sent twice already without success. Try another way or ask the user.");
     sent.set(key, (sent.get(key) || 0) + 1);
     if (answer.seen) note("view", answer.seen);
@@ -313,7 +317,7 @@ if (!closed && ++lost <= 5) {
         draft = follow(draft, step);
         if (step === "key enter") words = "";
       }
-      else if (call.args.steps.some(s => /^(?:type|erase) /u.test(s)) && payload.state === "cancelled") draft = null;
+      else if (call.args.steps.some(s => /^(?:type|erase) /u.test(s) || follow("", s) === null) && payload.state === "cancelled") draft = null;
       note("input", call.args.steps.join("; ") + (call.args.aim ? " (" + call.args.aim + ")" : "") + " -> " + payload.state + (payload.reason ? " (" + payload.reason + ")" : ""));
       acting = false;
       // The voice only knows what it is told. This is context, it is not spoken.

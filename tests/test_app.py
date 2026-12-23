@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from buddy import service
+from buddy import report, service
 from buddy.monitors import arrange, project
 from buddy.ui import history
 from buddy.ui.settings import DEFAULTS, Settings
@@ -253,6 +253,24 @@ class Session(unittest.TestCase):
         self.assertEqual(kinds, [("user", "Open the browser"), ("act", "Open it"), ("user", "and then")])
         self.assertEqual(self.buddy.items[1]["detail"], "Press Super")
         self.assertEqual(self.buddy.items[1]["state"], "blocked")
+
+    def test_keys_and_moves_of_a_game_are_named(self):
+        steps = [{"kind": "hold", "text": "shift+w", "seconds": 2.0}, {"kind": "move", "dx": 90, "dy": 0}]
+        self.assertEqual(model.describe(steps), "Hold Shift+W 2 s · Move the mouse")
+        self.assertEqual([report.step(s) for s in steps], ["hold shift+w 2.0", "move 90 0"])
+
+    def test_both_ways_to_the_desktop_turn_a_view_but_never_nudge(self):
+        from buddy.gnome import Desktop
+        from buddy.portal import Portal
+        from buddy.visual import NUDGE
+
+        for kind, method in ((Desktop, "NotifyPointerMotionRelative"), (Portal, "NotifyPointerMotion")):
+            desktop, sent = object.__new__(kind), []
+            desktop.session, desktop.trace = "/session", False
+            desktop.call = lambda *args, sent=sent: sent.append((args[-2], args[-1].unpack()[-2:]))
+            for way in (NUDGE, (20.0, -5.0)):
+                desktop.send("NotifyPointerMotionRelative", "(dd)", way)
+            self.assertEqual(sent, [(method, (20.0, -5.0))])
 
     def test_a_question_stays_until_new_words(self):
         self.buddy.take({"e": "say", "text": "Send it?", "ask": True, "lock": "reaches_people"})

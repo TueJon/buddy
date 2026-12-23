@@ -23,6 +23,8 @@ VERBS = {
     "type": ("input-keyboard-symbolic", _("Type")),
     "erase": ("edit-clear-symbolic", _("Erase")),
     "key": ("input-keyboard-symbolic", _("Press")),
+    "hold": ("input-keyboard-symbolic", _("Hold")),
+    "move": ("input-mouse-symbolic", _("Move the mouse")),
 }
 
 
@@ -33,16 +35,16 @@ def describe(steps):
         verb = VERBS.get(step["kind"], ("", step["kind"]))[1]
         if step["kind"] == "type":
             parts.append(f"{verb} “{step['text'].strip()}”")
-        elif step["kind"] == "key":
+        elif step["kind"] in ("key", "hold"):
             keys = "+".join(k.capitalize() for k in step["text"].split("+"))
-            parts.append(f"{verb} {keys}")
+            parts.append(f"{verb} {keys}" + (f" {step['seconds']:g} s" if "seconds" in step else ""))
         else:
             parts.append(verb)
     return " · ".join(parts)
 
 
 def icon(steps):
-    for wanted in ("type", "click", "double", "rightclick", "drag", "erase", "scroll", "key"):
+    for wanted in ("type", "click", "double", "rightclick", "drag", "erase", "scroll", "key", "hold", "move"):
         if any(s["kind"] == wanted for s in steps):
             return VERBS[wanted][0]
     return "input-mouse-symbolic"

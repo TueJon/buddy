@@ -287,6 +287,23 @@ class EngineChecks(unittest.IsolatedAsyncioTestCase):
         self.assertLess(shown[1], 80)
         self.assertEqual((third, count), ("sent", 1))
 
+    async def test_a_stop_reaches_a_running_hold_and_a_game_is_not_waited_for(self):
+        took, walked, clicked = await self.play("""async () => {
+          let quick;
+          window.interruptInput = () => { quick ??= performance.now(); };
+          setInterval(() => { object.x = 300 + (object.x + 40) % 600; }, 50);
+          const time = async (id, step) => { const at = performance.now(); await ask(id, step); return performance.now() - at; };
+          const walked = await time("c1", "hold w 1"), clicked = await time("c2", "scroll 100 100 1");
+          window.execute = () => new Promise(() => {});
+          emit("call", {id:"c3", name:"input", args:{steps:["hold w 5"], scope:"application"}});
+          await sleep(200);
+          const at = performance.now();
+          emit("heard", {id:"s", text:"Stopp"});
+          return [quick - at, walked, clicked];
+        }""", grid=None, turns=True)
+        self.assertLess(took, 50)
+        self.assertLess(walked + 300, clicked)
+
     async def test_only_the_first_refused_repetition_sends_a_picture(self):
         first, second, sent, blocked = await self.play(
             """async () => {

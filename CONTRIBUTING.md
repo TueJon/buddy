@@ -15,7 +15,7 @@ tests/shell_rig.sh python3 tests/rig_check.py switches  # what the settings swit
 
 `tests/shell_rig.sh` starts a private headless GNOME Shell with its own home and bus. It cannot reach your desktop, so use it instead of trying changes on your own session. It needs `bubblewrap`, which also keeps it away from your graphics card. `engine_checks` depends on timing, run it alone.
 
-`tests/shell_rig.sh python3 tests/key_check.py` presses real keys in that Shell, with `OUT` set to a folder for its pictures.
+`tests/shell_rig.sh python3 tests/key_check.py` presses real keys in that Shell, with `OUT` set to a folder for its pictures. `tests/hold_check.py` plays a small full-screen game in it: held keys, turning the view, and letting go when a worker is stopped or killed. It needs SDL 2 and PipeWire. With `share` it goes through the desktop portal.
 
 When a session went wrong, switch on Debug mode in the preferences and repeat it. The session then opens as a page with every picture, text and answer. `python -m buddy.report` builds that page for the newest session. Never attach one to an issue unread, it shows your screen.
 

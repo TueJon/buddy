@@ -1,5 +1,7 @@
 """Bounded input vocabulary for a single isolated 1440 x 900 US-layout seat."""
 
+import math
+
 KEYS = {
     "escape": 1,
     "tab": 15,
@@ -47,6 +49,13 @@ MORE = {
     "f11": 87,
     "f12": 88,
 }
+# Keys that may stay down, beside characters and shift. A held Enter, Delete or ctrl+w would
+# do its work again and again.
+STAYING = ("space", "tab", "left", "right", "up", "down")
+LONGEST = 5  # Seconds of holding in one batch. The next plan has to wait for its end.
+FARTHEST = 1000
+# Wakes a target under a pointer that jumped there. The real desktop does not need it.
+NUDGE = (0.5, 0.5)
 OTHER_NAMES = {
     "control": "ctrl",
     "strg": "ctrl",
@@ -148,8 +157,7 @@ def chord(name, keymap=None):
     codes = [HELD[h] for h in held]
     if key in KEYS or key in MORE:
         return (*codes, KEYS.get(key) or MORE[key])
-    # A single letter is typed, not pressed. With only shift it is a letter too.
-    if len(key) != 1 or not set(held) - {"shift"}:
+    if len(key) != 1:
         raise ValueError("Unknown key")
     if keymap is None:
         plain = SHIFT.get(key, key)
@@ -159,6 +167,26 @@ def chord(name, keymap=None):
     if not found:
         raise ValueError("Unknown key")
     return (*codes, *(c for c in found if c not in codes))
+
+
+def together(name, keymap=None):
+    """The key codes of keys that stay down at the same time, such as w or shift+w+space."""
+    parts = [OTHER_NAMES.get(p, p) for p in name.lower().split("+")]
+    if len(parts) > 4 or len(set(parts)) != len(parts):
+        raise ValueError("Unknown key")
+    if parts in (["ctrl"], ["alt"]):
+        return (HELD[parts[0]],)
+    codes = []
+    for part in parts:
+        if part == "shift":
+            codes.append(HELD[part])
+        elif part in STAYING:
+            codes.append(KEYS[part])
+        elif len(part) == 1:
+            codes.extend(chord(part, keymap))
+        else:
+            raise ValueError("Refused key")
+    return tuple(dict.fromkeys(codes))
 
 
 def validate(batch):
@@ -194,8 +222,18 @@ def validate(batch):
         elif kind == "erase":
             if type(s["steps"]) is not int or not 1 <= s["steps"] <= 1000:
                 raise ValueError
+        elif kind == "hold":
+            together(s["text"])
+            if type(s["seconds"]) not in (int, float) or not 0.1 <= s["seconds"] <= LONGEST:
+                raise ValueError
+        elif kind == "move":
+            way = s["dx"], s["dy"]
+            if any(type(v) is not int or abs(v) > FARTHEST for v in way) or not any(way):
+                raise ValueError
         elif kind != "wait":
             raise ValueError
+    if sum(s["seconds"] for s in steps if s["kind"] == "hold") > LONGEST:
+        raise ValueError
     return steps
 
 
@@ -204,13 +242,14 @@ def perform(batch, send, cancel, *, keymap=None):
         if cancel.is_set():
             raise PermissionError
 
-    def press(method, pattern, keys):
+    def press(method, pattern, keys, seconds=0):
         held = []
         try:
             for k in keys:
                 guard()
                 held.append(k)
                 send(method, pattern, (k, True))
+            cancel.wait(seconds)
         finally:
             for k in reversed(held):
                 send(method, pattern, (k, False))
@@ -242,6 +281,8 @@ def perform(batch, send, cancel, *, keymap=None):
     for s in steps:
         if s["kind"] == "key" and s["text"].lower() not in SHORTCUTS:
             chord(s["text"], keymap)
+        elif s["kind"] == "hold":
+            together(s["text"], keymap)
     for s in steps:
         guard()
         kind = s["kind"]
@@ -253,6 +294,17 @@ def perform(batch, send, cancel, *, keymap=None):
                 key(*SHORTCUTS[name])
             else:
                 key(*chord(name, keymap))
+        elif kind == "hold":
+            press("NotifyKeyboardKeycode", "(ub)", together(s["text"], keymap), s["seconds"])
+        elif kind == "move":
+            # Whole numbers in small portions, like a hand. A game turns its view by them.
+            way = s["dx"], s["dy"]
+            count = math.ceil(max(map(abs, way)) / 20)
+            for i in range(count):
+                guard()
+                part = (float(v * (i + 1) // count - v * i // count) for v in way)
+                send("NotifyPointerMotionRelative", "(dd)", tuple(part))
+                cancel.wait(0.008)
         elif kind == "type":
             type_text(s["text"])
         elif kind == "erase":
@@ -263,7 +315,7 @@ def perform(batch, send, cancel, *, keymap=None):
             send("NotifyPointerMotionAbsolute", "(sdd)", (float(s["x"]), float(s["y"])))
             cancel.wait(0.055)
             guard()
-            send("NotifyPointerMotionRelative", "(dd)", (0.5, 0.5))
+            send("NotifyPointerMotionRelative", "(dd)", NUDGE)
             cancel.wait(0.025)
             if kind == "drag":
                 guard()
@@ -306,7 +358,7 @@ def repeated(previous, batch):
             return False
         if a["kind"] == "drag":
             return close(a, b) and close(a, b, "2")
-        if a["kind"] in ("scroll", "erase"):
+        if a["kind"] in ("scroll", "erase", "hold", "move"):
             return False
         if a["kind"] in ("click", "double", "rightclick"):
             return close(a, b)

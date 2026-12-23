@@ -491,7 +491,9 @@ async (params, adapter, speech) => {
       // A result starts the next turn of a turn-based model. It waits until the effect is
       // drawn, so that this one turn can check it and already act on what follows.
       const pictures = !adapter.images && sharp();
-      if ((pictures || adapter.still) && dispatched) await settle(sentAt, adapter.still);
+      // A running game never rests. After holding keys or turning the view, the pause alone is enough.
+      const played = plan.steps.every(s => /^(?:hold|move|wait)\b/.test(s));
+      if ((pictures || adapter.still) && dispatched) await settle(sentAt, adapter.still, played ? 0 : 600);
       if (closing) return;
       if (c.epoch !== epoch) {
         held.push([c, {state:"cancelled", reason:CORRECTED}]);
@@ -526,9 +528,9 @@ async (params, adapter, speech) => {
     }
   }
   // At least `dwell` after the input and until nothing has moved for a moment.
-  async function settle(since, dwell = params.dwell ?? 700) {
+  async function settle(since, dwell = params.dwell ?? 700, rest = 600) {
     let last = scene(), still = now();
-    while (!closing && now() - since < dwell + 600) {
+    while (!closing && now() - since < dwell + rest) {
       await new Promise(r => setTimeout(r, 60));
       const current = scene();
       if (unlike(last.pixels, current.pixels)) { last = current; still = now(); }

@@ -94,6 +94,35 @@ class Intake(unittest.TestCase):
         self.assertEqual(self.wait(1)[0]["reason"], "interrupted by user")
         self.assertFalse(self.pressed()[-1][-1])
 
+    def test_every_end_lets_go_of_held_keys(self):
+        def down():
+            held = set()
+            for _, code, pressed in self.desktop.log:
+                held.add(code) if pressed else held.discard(code)
+            return held
+
+        def close():
+            os.close(self.write)
+            self.write = None
+
+        # A correction, a spoken or pressed stop, a dead host, a closed desktop session.
+        for end in (lambda: self.tell({"interrupt": 1}), lambda: self.tell("stop"), close, lambda: self.desktop.closed.set()):
+            with self.subTest(end=end):
+                hold = {"kind": "hold", "text": "shift+w", "seconds": 5}
+                self.tell({"steps": [hold], "epoch": 0, "id": 1})
+                limit = time.monotonic() + 3
+                while down() != {42, 17} and time.monotonic() < limit:
+                    time.sleep(0.002)
+                self.assertEqual(down(), {42, 17})
+                start = time.monotonic()
+                end()
+                while down() and time.monotonic() < limit:
+                    time.sleep(0.002)
+                self.assertEqual(down(), set())
+                self.assertLess(time.monotonic() - start, 0.3)
+            self.finish()
+            self.setUp()
+
     def test_queue_behind_a_correction_never_runs(self):
         self.tell(
             {"steps": [{"kind": "wait"}], "epoch": 0, "id": 1},

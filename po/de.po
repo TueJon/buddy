@@ -25,6 +25,12 @@ msgstr "Löscht Text"
 msgid "Press"
 msgstr "Taste"
 
+msgid "Hold"
+msgstr "Hält"
+
+msgid "Move the mouse"
+msgstr "Bewegt die Maus"
+
 msgid "No shortcut"
 msgstr "Kein Kürzel"
 

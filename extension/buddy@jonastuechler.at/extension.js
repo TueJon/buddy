@@ -102,6 +102,7 @@ export default class Buddy extends Extension {
         this._window?.hide();
         this._signals = this._proxy = null;
         this._light(false);
+        this._compose(false);
         this._panel.visible = false;
     }
 
@@ -115,7 +116,17 @@ export default class Buddy extends Extension {
         this._panel.visible = status.state !== 'idle';
         this._panel.accessible_name = `Buddy, ${status.text.show}`;
         this._light(status.state === 'live' && status.glow);
+        this._compose(status.state !== 'idle');
         this._window.update(status);
+    }
+
+    // A full-screen game may go straight to the monitor, past everything the Shell draws. The
+    // recording then gets no new pictures and the floating window is hidden.
+    _compose(on) {
+        if (Boolean(this._composed) === on)
+            return;
+        this._composed = on;
+        on ? global.compositor.disable_unredirect() : global.compositor.enable_unredirect();
     }
 
     // Glow and ripple ------------------------------------------------------------

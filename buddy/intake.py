@@ -57,9 +57,14 @@ def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
     count = 0
     cancel = desktop.closed
     incoming = queue.Queue()
+    fence = Fence()
+
+    def end():
+        # However the session ends, a batch that is holding keys lets go at once.
+        cancel.wait()
+        fence.token.set()
 
     def read():
-        fence = Fence()
         try:
             for line in iter(stream.readline, b""):
                 batch = json.loads(line)
@@ -75,6 +80,7 @@ def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
             fence.token.set()
             cancel.set()
 
+    threading.Thread(target=end, daemon=True).start()
     threading.Thread(target=read, daemon=True).start()
     while not cancel.is_set() and (not limit or count < limit):
         try:

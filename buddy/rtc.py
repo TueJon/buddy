@@ -233,6 +233,7 @@ async def run(
         async def execute(request):
             nonlocal reply, expected
             epoch = turn = aim = None
+            holding = 0
             if isinstance(request, dict):
                 epoch, turn = request.pop("epoch", None), request.pop("turn", None)
                 aim = request.pop("aim", None)
@@ -251,6 +252,7 @@ async def run(
                         every=getattr(local, "every_key", True),
                     )
                     steps = request["steps"]
+                    holding = sum(s.get("seconds", 0) for s in steps)
                     if any(s["kind"] != "wait" for s in steps):
                         while steps[-1]["kind"] == "wait":
                             steps.pop()
@@ -273,7 +275,7 @@ async def run(
                     request["turn"] = turn
             if trace:
                 trace.event("dispatch", {**request, "aim": aim} if aim else request)
-            result = await command(proc.stdin, reply, request)
+            result = await command(proc.stdin, reply, request, 9 + holding)
             if trace:
                 trace.event("delivered", {"state": result.get("state")})
             return result

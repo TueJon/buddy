@@ -12,6 +12,7 @@ from .keymap import keys
 from .monitors import arrange, locate
 from .mutter import Gio, GLib, Gst
 from .seat import capture, emit
+from .visual import NUDGE
 
 BUS = "org.freedesktop.portal.Desktop"
 ROOT = "/org/freedesktop/portal/desktop"
@@ -145,8 +146,10 @@ class Portal:
         if method == "NotifyPointerMotionAbsolute":
             values = V("(oa{sv}udd)", (self.session, {}, *locate(self.tiles, *args)))
         elif method == "NotifyPointerMotionRelative":
-            # Never nudge the pointer beyond the selected monitor.
-            return
+            if args == NUDGE:
+                return  # Never nudge the pointer beyond the selected monitor.
+            method = "NotifyPointerMotion"
+            values = V("(oa{sv}dd)", (self.session, {}, *args))
         elif method == "NotifyPointerAxisDiscrete":
             values = V("(oa{sv}ui)", (self.session, {}, *args))
         elif method in ("NotifyPointerButton", "NotifyKeyboardKeycode"):

@@ -1,6 +1,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -11,6 +12,7 @@ const API = `<node><interface name="at.buddy.Rig"><method name="Ready"/>
 <method name="Drag"><arg type="ad" direction="in"/><arg type="s" direction="in"/></method>
 <method name="Type"><arg type="s" direction="in"/></method>
 <method name="Key"><arg type="s" direction="in"/></method>
+<method name="Composed"><arg type="i" direction="out"/></method>
 <method name="Focus"><arg type="s" direction="out"/></method>
 <method name="Overlay"><arg type="s" direction="out"/></method></interface></node>`;
 const wait = ms => new Promise(done => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { done(); return GLib.SOURCE_REMOVE; }));
@@ -25,9 +27,17 @@ export default class Rig extends Extension {
         this._pointer = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
         this._keyboard = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
         Main.overview.hide();
+        // How often Buddy keeps full-screen windows from bypassing the Shell, which does it at times too.
+        this._composed = 0;
+        const counted = step => { if (new Error().stack.includes('buddy@jonastuechler.at')) this._composed += step; };
+        for (const [name, step] of [['disable_unredirect', 1], ['enable_unredirect', -1]]) {
+            const original = Meta.Compositor.prototype[name];
+            Meta.Compositor.prototype[name] = function (...args) { counted(step); return original.apply(this, args); };
+        }
     }
     disable() { this._object.unexport(); Gio.bus_unown_name(this._name); }
     Ready() { Main.overview.hide(); }
+    Composed() { return this._composed; }
     async ShotAsync([path], invocation) {
         const stream = Gio.File.new_for_path(path).replace(null, false, 0, null);
         const shot = new Shell.Screenshot();

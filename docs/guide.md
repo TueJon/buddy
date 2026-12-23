@@ -1,6 +1,6 @@
 # Guide
 
-[A session](#a-session) · [The floating window](#the-floating-window) · [Speaking well](#speaking-well-to-buddy) · [Settings](#settings) · [When something goes wrong](#when-something-goes-wrong)
+[A session](#a-session) · [The floating window](#the-floating-window) · [Speaking well](#speaking-well-to-buddy) · [Settings](#settings) · [Games](#games) · [When something goes wrong](#when-something-goes-wrong)
 
 ## A session
 
@@ -44,6 +44,15 @@ You can go on using the computer. Buddy waits while you type into its floating w
 **Models and Providers** in the menu shows which model does what and who pays for it. The same list is on the account page:
 
 <img width="560" src="images/account.webp" alt="The account page with the models in use">
+
+## Games
+
+“Walk forward for two seconds”, “look to the right”, “press F”. Buddy holds keys for up to five seconds at a time and turns the view with the mouse. Every step takes a second or two to plan, so it can walk somewhere or open a menu, but not fight.
+
+- Share only the screen with the game. The whole keyboard has to be allowed in Preferences.
+- “Stop” lets go of every key at once, as do the red button and the end of a session. Voice is the surest way, because a game can keep the mouse pointer to itself, and the shortcut may not work while Buddy holds Shift, Ctrl or Alt.
+- After a single letter or a held key, <kbd>Enter</kbd> needs your word for it, as after typed text.
+- Play offline. The rules of an online game may forbid automated input.
 
 ## When something goes wrong
 
