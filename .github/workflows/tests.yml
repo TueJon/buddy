@@ -1,0 +1,22 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: sudo apt-get update -q && sudo apt-get install -yq python3-gi libxkbcommon0 desktop-file-utils appstream
+      - run: python3 -m pip install --user --break-system-packages playwright==1.66.1
+      - run: /usr/bin/python3 -m unittest tests.test_app tests.test_translations
+      - run: node tests/eager_rules.js
+      - run: desktop-file-validate data/*.desktop && appstreamcli validate --no-net data/*.metainfo.xml
+      - run: ./packaging/build-deb.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: buddy-deb
+          path: dist/*.deb

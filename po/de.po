@@ -1,0 +1,719 @@
+msgid ""
+msgstr "Language: de\nContent-Type: text/plain; charset=UTF-8\n"
+
+msgid "Click"
+msgstr "Klick"
+
+msgid "Double click"
+msgstr "Doppelklick"
+
+msgid "Right click"
+msgstr "Rechtsklick"
+
+msgid "Drag"
+msgstr "Ziehen"
+
+msgid "Scroll"
+msgstr "Scrollen"
+
+msgid "Type"
+msgstr "Tippt"
+
+msgid "Erase"
+msgstr "Löscht Text"
+
+msgid "Press"
+msgstr "Taste"
+
+msgid "No shortcut"
+msgstr "Kein Kürzel"
+
+msgid "held back"
+msgstr "zurückgehalten"
+
+msgid "stopped"
+msgstr "angehalten"
+
+msgid "corrected"
+msgstr "korrigiert"
+
+msgid "Understood: {words}"
+msgstr "Verstanden: {words}"
+
+msgid "Checking your microphone. Say something."
+msgstr "Dein Mikrofon wird geprüft. Sag etwas."
+
+msgid "Connecting your screens"
+msgstr "Bildschirme werden verbunden"
+
+msgid "Almost there"
+msgstr "Gleich so weit"
+
+msgid "OpenAI does not accept the key"
+msgstr "OpenAI nimmt den Schlüssel nicht an"
+
+msgid "Check the key in Preferences → Account."
+msgstr "Prüfe den Schlüssel in Einstellungen → Konto."
+
+msgid "The limit of your OpenAI account is reached"
+msgstr "Das Limit deines OpenAI-Kontos ist erreicht"
+
+msgid "Raise it at platform.openai.com or wait a moment."
+msgstr "Erhöhe es auf platform.openai.com oder warte kurz."
+
+msgid "No sound from the microphone"
+msgstr "Kein Ton vom Mikrofon"
+
+msgid "Check that it is switched on or choose another one in Preferences."
+msgstr "Prüfe, ob es eingeschaltet ist, oder wähle in den Einstellungen ein anderes."
+
+msgid "The screens could not be shared"
+msgstr "Die Bildschirme konnten nicht geteilt werden"
+
+msgid "Try again, or let GNOME ask for the screens in Preferences."
+msgstr "Versuch es noch einmal oder lass GNOME nach den Bildschirmen fragen (Einstellungen)."
+
+msgid "Access was not granted"
+msgstr "Der Zugriff wurde nicht erlaubt"
+
+msgid "Buddy needs the screen, the pointer and the keyboard to help you."
+msgstr "Buddy braucht Bildschirm, Maus und Tastatur, um dir zu helfen."
+
+msgid "A browser component is missing"
+msgstr "Eine Browser-Komponente fehlt"
+
+msgid "Install Google Chrome. Buddy uses it invisibly for sound and picture."
+msgstr "Installiere Google Chrome. Buddy nutzt es unsichtbar für Ton und Bild."
+
+msgid "The ChatGPT plan does not answer"
+msgstr "Das ChatGPT-Abo antwortet nicht"
+
+msgid "Sign in with “codex login”, or choose the OpenAI API in Preferences."
+msgstr "Melde dich mit „codex login“ an oder wähle in den Einstellungen die OpenAI-API."
+
+msgid "No connection to OpenAI"
+msgstr "Keine Verbindung zu OpenAI"
+
+msgid "Check your internet connection and try again."
+msgstr "Prüfe deine Internetverbindung und versuch es noch einmal."
+
+msgid "A session is already running"
+msgstr "Es läuft schon eine Sitzung"
+
+msgid "Stop it first, perhaps in a terminal."
+msgstr "Beende sie zuerst, vielleicht in einem Terminal."
+
+msgid "More than one keyboard layout is set"
+msgstr "Es ist mehr als eine Tastaturbelegung eingestellt"
+
+msgid "Keep a single layout in the GNOME settings, so that typed text comes out right."
+msgstr "Lass in den GNOME-Einstellungen nur eine Belegung, damit getippter Text stimmt."
+
+msgid "This is not a GNOME desktop"
+msgstr "Das ist kein GNOME-Desktop"
+
+msgid "Buddy controls GNOME on Wayland."
+msgstr "Buddy steuert GNOME unter Wayland."
+
+msgid "The session ended unexpectedly"
+msgstr "Die Sitzung wurde unerwartet beendet"
+
+msgid "Please try again."
+msgstr "Bitte versuch es noch einmal."
+
+msgid "Buddy"
+msgstr "Buddy"
+
+msgid "History"
+msgstr "Verlauf"
+
+msgid "Preferences"
+msgstr "Einstellungen"
+
+msgid "Show introduction"
+msgstr "Einführung zeigen"
+
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkürzel"
+
+msgid "About Buddy"
+msgstr "Über Buddy"
+
+msgid "Main Menu"
+msgstr "Hauptmenü"
+
+msgid "Start or stop"
+msgstr "Starten oder beenden"
+
+msgid "Fix"
+msgstr "Beheben"
+
+msgid "Start"
+msgstr "Starten"
+
+msgid "Just say it, for example"
+msgstr "Sag es einfach, zum Beispiel"
+
+msgid "Yes"
+msgstr "Ja"
+
+msgid "No"
+msgstr "Nein"
+
+msgid "Stop"
+msgstr "Stopp"
+
+msgid "Type instead of speaking"
+msgstr "Tippen statt sprechen"
+
+msgid "Mute the microphone"
+msgstr "Mikrofon stummschalten"
+
+msgid "{n} minutes"
+msgstr "{n} Minuten"
+
+msgid "Until stopped"
+msgstr "Bis zum Stopp"
+
+msgid "Answers as text"
+msgstr "Antwortet als Text"
+
+msgid "Answers with a voice"
+msgstr "Antwortet mit Stimme"
+
+msgid "ChatGPT plan"
+msgstr "ChatGPT-Abo"
+
+msgid "OpenAI API"
+msgstr "OpenAI-API"
+
+msgid "Asks for screens"
+msgstr "Fragt nach Bildschirmen"
+
+msgid "All screens"
+msgstr "Alle Bildschirme"
+
+msgid "Debug mode saves everything"
+msgstr "Debug-Modus speichert alles"
+
+msgid "the screens you choose"
+msgstr "die gewählten Bildschirme"
+
+msgid "all your screens"
+msgstr "alle deine Bildschirme"
+
+msgid "During a session your microphone and {screens} go to OpenAI, and Buddy uses your pointer and keyboard. Close anything private first."
+msgstr "Während einer Sitzung gehen dein Mikrofon und {screens} an OpenAI, und Buddy benutzt Maus und Tastatur. Schließ vorher alles Private."
+
+msgid "What can I do for you?"
+msgstr "Was kann ich für dich tun?"
+
+msgid "Stopping"
+msgstr "Wird beendet"
+
+msgid "Getting ready"
+msgstr "Wird vorbereitet"
+
+msgid "I'm listening"
+msgstr "Ich höre zu"
+
+msgid "Speak naturally. Buddy clicks and types while you are still talking."
+msgstr "Sprich ganz normal. Buddy klickt und tippt, während du noch redest."
+
+msgid "Say what you need. “Stop” ends the session."
+msgstr "Sag, was du brauchst. „Stopp“ beendet die Sitzung."
+
+msgid "Waiting for your answer"
+msgstr "Wartet auf deine Antwort"
+
+msgid "Microphone muted"
+msgstr "Mikrofon stumm"
+
+msgid "Working"
+msgstr "Arbeitet"
+
+msgid "Listening"
+msgstr "Hört zu"
+
+msgid "I can't hear you. Is the microphone on?"
+msgstr "Ich höre dich nicht. Ist das Mikrofon an?"
+
+msgid "May I delete this?"
+msgstr "Darf ich das löschen?"
+
+msgid "May I send this?"
+msgstr "Darf ich das abschicken?"
+
+msgid "{time} left"
+msgstr "noch {time}"
+
+msgid "Time is up. The session has ended."
+msgstr "Die Zeit ist um. Die Sitzung ist beendet."
+
+msgid "Stopped. Microphone and screens are no longer shared."
+msgstr "Beendet. Mikrofon und Bildschirme werden nicht mehr geteilt."
+
+msgid "Close"
+msgstr "Schließen"
+
+msgid "Nothing here yet"
+msgstr "Noch nichts hier"
+
+msgid "Your sessions appear here. They stay on this computer."
+msgstr "Hier erscheinen deine Sitzungen. Sie bleiben auf diesem Computer."
+
+msgid "No words"
+msgstr "Keine Worte"
+
+msgid "Today"
+msgstr "Heute"
+
+msgid "{n} actions"
+msgstr "{n} Aktionen"
+
+msgid "Open the report"
+msgstr "Bericht öffnen"
+
+msgid "Back"
+msgstr "Zurück"
+
+msgid "Continue"
+msgstr "Weiter"
+
+msgid "Your desktop, hands-free"
+msgstr "Dein Desktop, ohne Hände"
+
+msgid "Say what you need. Buddy sees your screen, clicks and types for you, and starts while you are still talking."
+msgstr "Sag, was du brauchst. Buddy sieht deinen Bildschirm, klickt und tippt für dich und legt los, während du noch redest."
+
+msgid "You stay in control"
+msgstr "Du behältst die Kontrolle"
+
+msgid "Good to know before the first session."
+msgstr "Gut zu wissen vor der ersten Sitzung."
+
+msgid "Only during a session"
+msgstr "Nur während einer Sitzung"
+
+msgid "Your microphone and the shared screens go to OpenAI while a session runs, and at no other time."
+msgstr "Dein Mikrofon und die geteilten Bildschirme gehen nur an OpenAI, solange eine Sitzung läuft."
+
+msgid "Asks before it matters"
+msgstr "Fragt, bevor es ernst wird"
+
+msgid "It asks before a step that it recognizes as sending to other people or deleting. It can miss one."
+msgstr "Erkennt er, dass ein Schritt etwas an andere schickt oder löscht, fragt er vorher nach. Er kann das auch übersehen."
+
+msgid "Stops at once"
+msgstr "Stoppt sofort"
+
+msgid "Say “stop”, press the shortcut again or use the button. It is told never to type passwords or buy anything."
+msgstr "Sag „Stopp“, drück das Kürzel noch einmal oder nimm den Knopf. Er soll nie Passwörter tippen oder etwas kaufen."
+
+msgid "It can be wrong"
+msgstr "Er kann sich irren"
+
+msgid "Buddy can misunderstand you or the screen. Watch it, and close private windows first."
+msgstr "Buddy kann dich oder den Bildschirm falsch verstehen. Schau ihm zu und schließ vorher private Fenster."
+
+msgid "OpenAI API key"
+msgstr "OpenAI-API-Schlüssel"
+
+msgid "Speech recognition"
+msgstr "Spracherkennung"
+
+msgid "Needs a key. About $0.02 per minute."
+msgstr "Braucht einen Schlüssel. Etwa 0,02 $ pro Minute."
+
+msgid "Get a key"
+msgstr "Schlüssel holen"
+
+msgid "Planning"
+msgstr "Planung"
+
+msgid "Looking for your ChatGPT plan …"
+msgstr "Suche dein ChatGPT-Abo …"
+
+msgid "Connect OpenAI"
+msgstr "OpenAI verbinden"
+
+msgid "Your key goes into the GNOME keyring. You pay OpenAI directly, there is no account with us."
+msgstr "Dein Schlüssel kommt in den GNOME-Schlüsselbund. Du zahlst direkt an OpenAI, ein Konto bei uns gibt es nicht."
+
+msgid "The key of the terminal version is used."
+msgstr "Der Schlüssel der Terminal-Version wird benutzt."
+
+msgid "A key from the environment is used."
+msgstr "Ein Schlüssel aus der Umgebung wird benutzt."
+
+msgid "Your key is stored. About $0.02 per minute."
+msgstr "Dein Schlüssel ist gespeichert. Etwa 0,02 $ pro Minute."
+
+msgid "Checking …"
+msgstr "Wird geprüft …"
+
+msgid "OpenAI does not accept this key."
+msgstr "OpenAI nimmt diesen Schlüssel nicht an."
+
+msgid "OpenAI could not be reached. Try again."
+msgstr "OpenAI ist nicht erreichbar. Versuch es noch einmal."
+
+msgid "The keyring is locked or missing, so the key was not stored."
+msgstr "Der Schlüsselbund ist gesperrt oder fehlt. Der Schlüssel wurde nicht gespeichert."
+
+msgid "Your ChatGPT plan does the thinking, at no extra cost."
+msgstr "Dein ChatGPT-Abo übernimmt das Denken, ohne Zusatzkosten."
+
+msgid "Uses your key, about $0.30 per minute. With a ChatGPT plan, install Codex and run “codex login” to save this."
+msgstr "Nutzt deinen Schlüssel, etwa 0,30 $ pro Minute. Mit einem ChatGPT-Abo sparst du das: Codex installieren und „codex login“ ausführen."
+
+msgid "Say something"
+msgstr "Sag etwas"
+
+msgid "The bar should move."
+msgstr "Der Balken sollte sich bewegen."
+
+msgid "I can hear you."
+msgstr "Ich höre dich."
+
+msgid "Can I hear you?"
+msgstr "Höre ich dich?"
+
+msgid "This test stays on your computer."
+msgstr "Dieser Test bleibt auf deinem Computer."
+
+msgid "Ready for take-off"
+msgstr "Startklar"
+
+msgid "Press these keys anywhere to start, and again to stop."
+msgstr "Drück diese Tasten irgendwo zum Starten und noch einmal zum Beenden."
+
+msgid "Let's go"
+msgstr "Los geht's"
+
+msgid "System default"
+msgstr "Systemstandard"
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "I speak"
+msgstr "Ich spreche"
+
+msgid "Technical terms in English are fine"
+msgstr "Englische Fachwörter sind kein Problem"
+
+msgid "General"
+msgstr "Allgemein"
+
+msgid "Conversation"
+msgstr "Gespräch"
+
+msgid "Answers"
+msgstr "Antworten"
+
+msgid "As text"
+msgstr "Als Text"
+
+msgid "With a voice"
+msgstr "Mit Stimme"
+
+msgid "Text never talks over you. The voice costs about $0.05 more per minute."
+msgstr "Text redet nie dazwischen. Die Stimme kostet etwa 0,05 $ mehr pro Minute."
+
+msgid "Session"
+msgstr "Sitzung"
+
+msgid "Screens"
+msgstr "Bildschirme"
+
+msgid "Share all"
+msgstr "Alle teilen"
+
+msgid "Let GNOME ask"
+msgstr "GNOME fragen lassen"
+
+msgid "With fewer screens Buddy reads small text better"
+msgstr "Mit weniger Bildschirmen liest Buddy kleinen Text besser"
+
+msgid "End after"
+msgstr "Beenden nach"
+
+msgid "5 minutes"
+msgstr "5 Minuten"
+
+msgid "10 minutes"
+msgstr "10 Minuten"
+
+msgid "30 minutes"
+msgstr "30 Minuten"
+
+msgid "1 hour"
+msgstr "1 Stunde"
+
+msgid "Step aside"
+msgstr "Platz machen"
+
+msgid "Start and stop"
+msgstr "Starten und beenden"
+
+msgid "Works everywhere on the desktop"
+msgstr "Geht überall auf dem Desktop"
+
+msgid "Remove the shortcut"
+msgstr "Kürzel entfernen"
+
+msgid "Shortcut"
+msgstr "Tastenkürzel"
+
+msgid "Glow at the screen edge"
+msgstr "Leuchten am Bildschirmrand"
+
+msgid "Shows that Buddy has the pointer and keyboard"
+msgstr "Zeigt, dass Buddy Maus und Tastatur hat"
+
+msgid "On the desktop"
+msgstr "Auf dem Desktop"
+
+msgid "Account"
+msgstr "Konto"
+
+msgid "New OpenAI API key"
+msgstr "Neuer OpenAI-API-Schlüssel"
+
+msgid "Remove the key from the keyring"
+msgstr "Schlüssel aus dem Schlüsselbund entfernen"
+
+msgid "Access"
+msgstr "Zugang"
+
+msgid "Decides clicks and text"
+msgstr "Entscheidet Klicks und Text"
+
+msgid "ChatGPT plan, through Codex"
+msgstr "ChatGPT-Abo über Codex"
+
+msgid "OpenAI API, about $0.30 per minute"
+msgstr "OpenAI-API, etwa 0,30 $ pro Minute"
+
+msgid "Codex is signed in"
+msgstr "Codex ist angemeldet"
+
+msgid "Codex is not signed in. Run “codex login” in a terminal."
+msgstr "Codex ist nicht angemeldet. Führ „codex login“ in einem Terminal aus."
+
+msgid "Intelligence"
+msgstr "Intelligenz"
+
+msgid "Second listen"
+msgstr "Zweites Hinhören"
+
+msgid "Fast check (recommended)"
+msgstr "Schnelle Prüfung (empfohlen)"
+
+msgid "Most precise, about $0.15 per minute"
+msgstr "Am genauesten, etwa 0,15 $ pro Minute"
+
+msgid "Most precise with the ChatGPT plan, slow"
+msgstr "Am genauesten mit dem ChatGPT-Abo, langsam"
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "Checks every sentence again for misheard words"
+msgstr "Prüft jeden Satz noch einmal auf falsch Gehörtes"
+
+msgid "Names and terms, separated by commas"
+msgstr "Namen und Begriffe, mit Komma getrennt"
+
+msgid "Vocabulary"
+msgstr "Wortschatz"
+
+msgid "Helps with names of people, projects and products."
+msgstr "Hilft bei Namen von Personen, Projekten und Produkten."
+
+msgid "Privacy"
+msgstr "Datenschutz"
+
+msgid "Clear history"
+msgstr "Verlauf löschen"
+
+msgid "Keep a history"
+msgstr "Verlauf führen"
+
+msgid "Words, actions and a technical log, only on this computer"
+msgstr "Worte, Aktionen und ein technisches Log, nur auf diesem Computer"
+
+msgid "Show saved sessions"
+msgstr "Gespeicherte Sitzungen zeigen"
+
+msgid "Debug mode"
+msgstr "Debug-Modus"
+
+msgid "Save everything"
+msgstr "Alles speichern"
+
+msgid "Sound, video, every picture and text sent to the models, every answer and action"
+msgstr "Ton, Video, jedes Bild und jeder Text an die Modelle, jede Antwort und Aktion"
+
+msgid "Shows exactly why something went wrong. The files are large, stay unencrypted on this computer until you delete them and can contain passwords and other people."
+msgstr "Zeigt genau, warum etwas schiefging. Die Dateien sind groß, bleiben unverschlüsselt auf diesem Computer, bis du sie löschst, und können Passwörter und andere Personen enthalten."
+
+msgid "No key yet. Speech recognition needs one."
+msgstr "Noch kein Schlüssel. Die Spracherkennung braucht einen."
+
+msgid "Stored in the GNOME keyring"
+msgstr "Im GNOME-Schlüsselbund gespeichert"
+
+msgid "Clear the history?"
+msgstr "Verlauf löschen?"
+
+msgid "Words, actions and logs of all past sessions are deleted. Sessions with sound or video stay in their folder."
+msgstr "Worte, Aktionen und Logs aller vergangenen Sitzungen werden gelöscht. Sitzungen mit Ton oder Video bleiben in ihrem Ordner."
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Clear"
+msgstr "Löschen"
+
+msgid "History cleared"
+msgstr "Verlauf gelöscht"
+
+msgid "“{name}” already uses these keys"
+msgstr "„{name}“ benutzt diese Tasten schon"
+
+msgid "Press the new keys"
+msgstr "Drück die neuen Tasten"
+
+msgid "Use Ctrl, Alt or Super with another key. Escape cancels."
+msgstr "Strg, Alt oder Super mit einer weiteren Taste. Escape bricht ab."
+
+msgid "Start or stop a session"
+msgstr "Eine Sitzung starten oder beenden"
+
+msgid "Stop the session"
+msgstr "Die Sitzung beenden"
+
+msgid "Show a scripted session that controls nothing"
+msgstr "Eine gespielte Sitzung zeigen, die nichts steuert"
+
+msgid "Show the version"
+msgstr "Version zeigen"
+
+msgid "Open window"
+msgstr "Fenster öffnen"
+
+msgid "Start or stop, anywhere"
+msgstr "Überall starten oder beenden"
+
+msgid "Start or stop in the window"
+msgstr "Im Fenster starten oder beenden"
+
+msgid "Quit"
+msgstr "Beenden"
+
+msgid "Speak, and your desktop does it."
+msgstr "Sprich, und dein Desktop macht es."
+
+msgid "Hears you"
+msgstr "Hört dir zu"
+
+msgid "Hears you and speaks"
+msgstr "Hört dir zu und spricht"
+
+msgid "Sees the screen, decides clicks and text"
+msgstr "Sieht den Bildschirm, entscheidet Klicks und Text"
+
+msgid "Checks every sentence again"
+msgstr "Prüft jeden Satz noch einmal"
+
+msgid "Models in use"
+msgstr "Verwendete Modelle"
+
+msgid "OpenAI, through your ChatGPT plan"
+msgstr "OpenAI, über dein ChatGPT-Abo"
+
+msgid "OpenAI, through your API key"
+msgstr "OpenAI, über deinen API-Schlüssel"
+
+msgid "All of them run at OpenAI, none on this computer. About ${cost} per minute from your API key."
+msgstr "Alle laufen bei OpenAI, keines auf diesem Computer. Etwa {cost} $ pro Minute über deinen API-Schlüssel."
+
+msgid "Models and Providers"
+msgstr "Modelle und Anbieter"
+
+msgid "Buddy was just clicking or typing. Please do that again."
+msgstr "Buddy hat gerade selbst geklickt oder getippt. Bitte mach das noch einmal."
+
+msgid "The log of this session is no longer there."
+msgstr "Das Log dieser Sitzung gibt es nicht mehr."
+
+msgid "Floating window"
+msgstr "Schwebendes Fenster"
+
+msgid "Grow for messages"
+msgstr "Für Meldungen wachsen"
+
+msgid "Held back: {step}"
+msgstr "Zurückgehalten: {step}"
+
+msgid "Input held back"
+msgstr "Eingabe zurückgehalten"
+
+msgid "Last steps"
+msgstr "Letzte Schritte"
+
+msgid "Log out and in once, then the floating window appears during a session."
+msgstr "Melde dich einmal ab und wieder an, dann erscheint das schwebende Fenster während einer Sitzung."
+
+msgid "Minimise this window during a session when the floating window is shown"
+msgstr "Dieses Fenster während einer Sitzung minimieren, wenn das schwebende Fenster gezeigt wird"
+
+msgid "One moment, Buddy is clicking or typing"
+msgstr "Einen Moment, Buddy klickt oder tippt gerade"
+
+msgid "Send"
+msgstr "Senden"
+
+msgid "Shows answers and warnings in full. Questions always appear."
+msgstr "Zeigt Antworten und Warnungen vollständig. Fragen erscheinen immer."
+
+msgid "Stays on top during a session, shows what Buddy hears and does, and takes typed answers. Drag it where you like."
+msgstr "Bleibt während einer Sitzung im Vordergrund, zeigt, was Buddy hört und tut, und nimmt getippte Antworten an. Zieh es, wohin du willst."
+
+msgid "Switch the microphone on"
+msgstr "Mikrofon einschalten"
+
+msgid "The floating window is not installed. This window shows the session instead."
+msgstr "Das schwebende Fenster ist nicht installiert. Dieses Fenster zeigt die Sitzung stattdessen."
+
+msgid "Buddy waits while you type"
+msgstr "Buddy wartet, solange du tippst"
+
+msgid "The place lies under this window. Move the window if Buddy needs it."
+msgstr "Die Stelle liegt unter diesem Fenster. Verschieb es, wenn Buddy sie braucht."
+
+msgid "The screen changed in the meantime. Buddy looks again."
+msgstr "Der Bildschirm hat sich inzwischen verändert. Buddy sieht noch einmal hin."
+
+msgid "This input was not allowed."
+msgstr "Diese Eingabe war nicht erlaubt."
+
+msgid "Type a correction or an answer"
+msgstr "Korrektur oder Antwort tippen"
+
+msgid "Type to Buddy"
+msgstr "Buddy schreiben"
+
+msgid "Type your answer"
+msgstr "Antwort tippen"
+
+msgid "You"
+msgstr "Du"
+
+msgid "Use the whole keyboard"
+msgstr "Ganze Tastatur benutzen"
+
+msgid "All keys and combinations, such as Print or Ctrl+C. Off: only a short list"
+msgstr "Alle Tasten und Kombinationen, etwa Druck oder Strg+C. Aus: nur eine kurze Liste"

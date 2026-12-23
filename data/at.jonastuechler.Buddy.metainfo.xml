@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>at.jonastuechler.Buddy</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Buddy</name>
+  <summary>Speak, and your desktop does it</summary>
+  <summary xml:lang="de">Sprich, und dein Desktop macht es</summary>
+  <developer id="at.jonastuechler"><name>Jonas Tüchler</name></developer>
+  <description>
+    <p>Buddy sees your screen, clicks and types for you, and starts while you are still talking. It asks before a step that it recognizes as sending to other people or deleting. It can miss one.</p>
+    <p xml:lang="de">Buddy sieht deinen Bildschirm, klickt und tippt für dich und legt los, während du noch redest. Erkennt er, dass ein Schritt etwas an andere schickt oder löscht, fragt er vorher nach. Er kann das auch übersehen.</p>
+    <p>It needs GNOME on Wayland, Google Chrome and an OpenAI API key. During a session your microphone and the shared screens go to OpenAI.</p>
+    <p xml:lang="de">Er braucht GNOME unter Wayland, Google Chrome und einen OpenAI-API-Schlüssel. Während einer Sitzung gehen dein Mikrofon und die geteilten Bildschirme an OpenAI.</p>
+  </description>
+  <launchable type="desktop-id">at.jonastuechler.Buddy.desktop</launchable>
+  <url type="homepage">https://github.com/TueJon/buddy</url>
+  <url type="bugtracker">https://github.com/TueJon/buddy/issues</url>
+  <branding><color type="primary" scheme_preference="light">#a9c7ff</color><color type="primary" scheme_preference="dark">#13245f</color></branding>
+  <content_rating type="oars-1.1"/>
+  <supports><control>voice</control><control>keyboard</control><control>pointing</control></supports>
+  <releases><release version="1.0.0" date="2026-12-23"><description><p>First version as an application.</p></description></release></releases>
+</component>

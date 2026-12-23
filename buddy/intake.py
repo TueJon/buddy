@@ -1,0 +1,129 @@
+"""Fence queued and running input against superseded generations.
+
+One JSON value per line. The host stamps a batch with the generation that was
+current when the model started the response, never when the batch arrived.
+
+    {"steps": [...], "epoch": 3, "id": 7}   perform, reply carries the same id
+    {"steps": [...], "turn": 5, ...}        the user has spoken five phrases so far
+    {"interrupt": 4}                        revoke every generation below 4
+    "interrupt"                             revoke whatever is queued or running
+    "stop" or end of file                   revoke the desktop
+"""
+
+import json
+import queue
+import threading
+import time
+
+from .monitors import check_targets
+from .visual import perform, repeated, validate
+
+
+class Fence:
+    """The oldest generation still allowed to act, with a token for each epoch."""
+
+    def __init__(self):
+        self.floor = 0
+        self.stamped = False
+        self.token = threading.Event()
+
+    def revoke(self, epoch=None):
+        if epoch is not None:
+            if type(epoch) is not int:
+                raise ValueError("invalid generation")
+            if epoch <= self.floor:
+                return
+            self.floor = epoch
+            self.stamped = True
+        self.token.set()
+        self.token = threading.Event()
+
+    def admit(self, batch):
+        """Return a live token, or one that is already revoked."""
+        epoch = batch.get("epoch") if isinstance(batch, dict) else None
+        if epoch is not None:
+            self.stamped = True
+        # Once generations are in use, an unstamped batch can not prove its age.
+        if self.stamped and (type(epoch) is not int or epoch < self.floor):
+            stale = threading.Event()
+            stale.set()
+            return stale
+        return self.token
+
+
+def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
+    """Serialize input for ``desktop`` while the reader thread stays responsive."""
+    previous = last_token = last_turn = None
+    count = 0
+    cancel = desktop.closed
+    incoming = queue.Queue()
+
+    def read():
+        fence = Fence()
+        try:
+            for line in iter(stream.readline, b""):
+                batch = json.loads(line)
+                if batch == "stop" or cancel.is_set():
+                    break
+                if batch == "interrupt":
+                    fence.revoke()
+                elif isinstance(batch, dict) and "interrupt" in batch:
+                    fence.revoke(batch["interrupt"])
+                else:
+                    incoming.put((batch, fence.admit(batch)))
+        finally:
+            fence.token.set()
+            cancel.set()
+
+    threading.Thread(target=read, daemon=True).start()
+    while not cancel.is_set() and (not limit or count < limit):
+        try:
+            batch, token = incoming.get(timeout=0.1)
+        except queue.Empty:
+            continue
+        count += 1
+        ref = {"id": batch["id"]} if isinstance(batch, dict) and "id" in batch else {}
+        if token.is_set():
+            if not cancel.is_set():
+                emit(state="blocked", reason="superseded", **ref)
+            continue
+        turn = batch.get("turn") if isinstance(batch, dict) else None
+        if token is not last_token or turn != last_turn:
+            # A correction or a new phrase ("louder") may need the same gesture again.
+            previous, last_token, last_turn = None, token, turn
+        try:
+            steps = validate(batch)
+            check_targets(desktop.tiles, steps)
+            if previous and repeated(previous, batch):
+                emit(state="blocked", reason="repeated input", **ref)
+                continue
+            start = time.monotonic()
+
+            def send(method, pattern, args, token=token):
+                releasing = (
+                    method in ("NotifyKeyboardKeycode", "NotifyPointerButton")
+                    and not args[-1]
+                )
+                if not releasing and (cancel.is_set() or token.is_set()):
+                    raise PermissionError
+                desktop.send(method, pattern, args, interrupted=token)
+
+            n = perform(batch, send, token, keymap=table)
+            if any(step["kind"] != "wait" for step in steps):
+                previous = batch
+            emit(
+                state="dispatched",
+                steps=n,
+                ms=round(1000 * (time.monotonic() - start)),
+                **ref,
+            )
+        except (KeyError, ValueError, TypeError, AttributeError):
+            emit(state="blocked", reason="unsupported input or coordinates", **ref)
+        except PermissionError:
+            if token.is_set() and not cancel.is_set():
+                emit(state="blocked", reason="interrupted by user", **ref)
+            else:
+                cancel.set()
+        except closed_errors:
+            cancel.set()
+    cancel.set()

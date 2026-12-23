@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=Buddy
+GenericName=Voice control
+GenericName[de]=Sprachsteuerung
+Comment=Speak, and your desktop does it
+Comment[de]=Sprich, und dein Desktop macht es
+Exec=buddy
+Icon=at.jonastuechler.Buddy
+Terminal=false
+Categories=Utility;Accessibility;GTK;GNOME;
+Keywords=voice;speech;assistant;dictation;accessibility;AI;Sprache;Stimme;Assistent;
+StartupNotify=true
+Actions=toggle;
+
+[Desktop Action toggle]
+Name=Start or stop listening
+Name[de]=Zuhören starten oder beenden
+Exec=buddy --toggle

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Opens Buddy. Options: --toggle, --stop, --demo, --version
+export BUDDY_LAUNCHER="${BUDDY_LAUNCHER:-buddy}"
+export PYTHONPATH="/usr/share/buddy"
+exec /usr/bin/python3 -m buddy.ui "$@"

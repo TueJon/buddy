@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.egg-info/
+.ruff_cache/
+.pytest_cache/
+.env*
+*.wav
+*.webm
+*.qcow2
+*.raw
+*.iso
+*.log
+runs/
+dist/

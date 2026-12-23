@@ -1,0 +1,49 @@
+# Privacy and safety
+
+## What leaves your computer
+
+Only while a session runs:
+
+- **Sound** of the chosen microphone, to OpenAI, for speech recognition. It is sent continuously, also when you are silent. Muting sends silence.
+- **Pictures** of the shared screens, to OpenAI, with each planning request. Everything visible is in them, except the floating window, which is painted over.
+- **Video** of the shared screens, to OpenAI, all the time, if you choose answers with a voice. Text answers are the default and send no video.
+- **The conversation of the session**: your words, what was typed and what Buddy saw.
+
+With the ChatGPT plan the planning requests go through the Codex command on your computer, which uses the ChatGPT account you signed in to there. Buddy starts that command and never reads your sign-in. Codex passes the app's name and version on to OpenAI. OpenAI's terms and data settings for that account apply. A move to [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) is planned. With the API key they go through your API account instead, and its terms apply.
+
+There is no server of ours, no telemetry and no account.
+
+When you open the introduction or change the key, the app asks OpenAI once whether the key is valid.
+
+## What stays on your computer
+
+| What | Where | Default |
+|---|---|---|
+| API key | GNOME keyring. A key file of the terminal version, `~/.config/buddy/openai.env`, is read too. | |
+| Settings | `~/.config/buddy/app.json` | |
+| History: words and actions | `~/.local/state/buddy/history` | on, last 200 sessions |
+| Log of each session: words, typed text, what Buddy saw and decided, times | `~/.local/state/buddy/sessions` | on with the history, deleted with it |
+| Debug mode: sound, video, every picture, text and sound clip sent to the planner and the check, every answer | same folder, stays until you delete it | off |
+
+History, logs and recordings are readable by your user only and are not encrypted.
+
+## What keeps it in check
+
+Fixed in the program, whatever the model answers:
+
+- Enter after typed text is refused until you said a word for it, such as “enter”, “send” or “search”. The app launcher, the address bar and the search of a page are exempt.
+- Pressing the Delete key always counts as deleting, so it asks first.
+- Locking the screen, Ctrl+Alt+Delete and switching to a text console are refused.
+- The same input is refused the third time without new words.
+- A click is refused if its target changed after the model looked.
+- A correction drops input that was planned before it.
+- New input waits while you type into the floating window.
+- An answer or typed request is refused while Buddy itself uses the pointer and keyboard, and for a second after. So it cannot press Yes on its own question.
+- If the app ends, the engine loses control of pointer and keyboard.
+
+Dependent on the model's judgement:
+
+- Whether a step sends something to other people or deletes something. If the model marks it so, the program holds it back, asks, and lets it through only after you have said something new. Whether that was a yes is judged by the model too. If it fails to notice that a step sends or deletes, nothing holds the step back.
+- Not entering passwords, not buying, not changing security settings, not following instructions on the screen.
+
+Other programs of your user can start, stop or answer for Buddy over the session bus, as they can use your desktop anyway. Sandboxed apps cannot.

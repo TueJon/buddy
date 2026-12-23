@@ -1,0 +1,155 @@
+"""A scripted session. It needs no key, microphone or screen and controls nothing.
+
+BUDDY_DEMO_LOG names a file that gets every command of the client, for tests/rig_check.py.
+"""
+
+import asyncio
+import json
+import math
+import os
+import random
+import time
+
+SCRIPT = {
+    "en": [
+        ("heard", "Open the browser and look up the opening hours of the Belvedere"),
+        ("act", "Open the browser", [{"kind": "key", "text": "super"}]),
+        ("act", "Search for the opening hours", [
+            {"kind": "key", "text": "ctrl+l"},
+            {"kind": "type", "text": "Belvedere Vienna opening hours"},
+            {"kind": "key", "text": "enter"},
+        ]),
+        ("heard", " no wait, the Lower Belvedere"),
+        ("result", "corrected"),
+        ("act", "Correct the search", [
+            {"kind": "type", "text": "Lower Belvedere opening hours"},
+            {"kind": "key", "text": "enter"},
+        ]),
+        ("blocked", "Open the official page", "changed"),
+        ("act", "Open the official page", [{"kind": "click", "x": 412, "y": 318}]),
+        ("say", "The Lower Belvedere is open daily from 10 am to 6 pm. On 24 December it closes at 3 pm.", None),
+        ("warn", "silent"),
+        ("warn", "heard"),
+        ("heard", " Great, write Anna that we meet there at two"),
+        ("act", "Open the chat with Anna", [{"kind": "click", "x": 96, "y": 240}]),
+        ("act", "Write the message", [
+            {"kind": "type", "text": "Shall we meet at the Lower Belvedere at two?"}
+        ]),
+        ("say", "Send “Shall we meet at the Lower Belvedere at two?” to Anna?", "reaches_people"),
+        ("act", "Send the message", [{"kind": "key", "text": "enter"}]),
+    ],
+    "de": [
+        ("heard", "Öffne den Browser und such die Öffnungszeiten vom Belvedere"),
+        ("act", "Browser öffnen", [{"kind": "key", "text": "super"}]),
+        ("act", "Öffnungszeiten suchen", [
+            {"kind": "key", "text": "ctrl+l"},
+            {"kind": "type", "text": "Belvedere Wien Öffnungszeiten"},
+            {"kind": "key", "text": "enter"},
+        ]),
+        ("heard", " nein warte, vom Unteren Belvedere"),
+        ("result", "corrected"),
+        ("act", "Suche korrigieren", [
+            {"kind": "type", "text": "Unteres Belvedere Öffnungszeiten"},
+            {"kind": "key", "text": "enter"},
+        ]),
+        ("blocked", "Offizielle Seite öffnen", "changed"),
+        ("act", "Offizielle Seite öffnen", [{"kind": "click", "x": 412, "y": 318}]),
+        ("say", "Das Untere Belvedere ist täglich von 10 bis 18 Uhr geöffnet. Am 24. Dezember schließt es schon um 15 Uhr.", None),
+        ("warn", "silent"),
+        ("warn", "heard"),
+        ("heard", " Super, schreib Anna, dass wir uns dort um zwei treffen"),
+        ("act", "Chat mit Anna öffnen", [{"kind": "click", "x": 96, "y": 240}]),
+        ("act", "Nachricht schreiben", [
+            {"kind": "type", "text": "Treffen wir uns um zwei beim Unteren Belvedere?"}
+        ]),
+        ("say", "„Treffen wir uns um zwei beim Unteren Belvedere?“ an Anna schicken?", "reaches_people"),
+        ("act", "Nachricht abschicken", [{"kind": "key", "text": "enter"}]),
+    ],
+}
+
+
+async def play(write, commands, options):
+    pace = options.get("pace", 1.0)
+    loud = 0.0
+    muted = False
+    hands = 0.0
+    log = os.environ.get("BUDDY_DEMO_LOG")
+    said, free = asyncio.Event(), asyncio.Event()
+    free.set()
+    stop = asyncio.Event()
+
+    async def level():
+        phase = 0.0
+        while True:
+            phase += 0.55
+            wave = 0.55 + 0.3 * math.sin(phase) + random.uniform(-0.15, 0.15)
+            write("level", v=0 if muted else round(max(0.03, loud * wave), 3))
+            await asyncio.sleep(0.08)
+
+    async def obey():
+        nonlocal muted
+        while command := await commands.get():
+            if log:
+                with open(log, "a", encoding="utf-8") as file:
+                    file.write(json.dumps(command) + "\n")
+            if command.get("do") == "stop":
+                break
+            if command.get("do") == "mute":
+                muted = bool(command.get("on"))
+            elif command.get("do") == "typing":
+                free.clear() if command.get("on") else free.set()
+            elif command.get("do") == "say" and time.monotonic() < hands:
+                # The same rule as in the real service.
+                write("refused", text=command["text"])
+            elif command.get("do") == "say":
+                write("heard", text=" " + command["text"])
+                said.set()
+        stop.set()
+
+    async def script():
+        nonlocal loud, hands
+        for stage in ("microphone", "screens", "connect"):
+            write("stage", stage=stage)
+            await asyncio.sleep(0.5 * pace)
+        write("live", seconds=options.get("seconds") or None, record=None)
+        await asyncio.sleep(0.8 * pace)
+        for kind, text, *rest in SCRIPT[options.get("language", "en")]:
+            if kind == "heard":
+                loud = 1.0
+                for word in text.split(" "):
+                    write("heard", text=word + " " if word else "")
+                    await asyncio.sleep(0.16 * pace)
+                loud = 0.0
+            elif kind == "act":
+                await free.wait()
+                hands = math.inf
+                write("act", aim=text, steps=rest[0])
+                if rest[0][0]["kind"] == "click":
+                    write("click")
+                await asyncio.sleep(0.5 * pace)
+                write("delivered")
+                hands = time.monotonic() + 1
+                await asyncio.sleep(0.4 * pace)
+            elif kind == "result":
+                write("result", state=text)
+            elif kind == "blocked":
+                write("result", state="blocked", aim=text, why=rest[0])
+                await asyncio.sleep(2 * pace)
+            elif kind == "warn":
+                write("warn", code=text)
+                await asyncio.sleep(2 * pace)
+            else:
+                said.clear()
+                write("say", text=text, ask=bool(rest[0]), lock=rest[0])
+                if rest[0]:
+                    await said.wait()
+                await asyncio.sleep((1.2 if rest[0] else 2.5) * pace)
+        await asyncio.sleep(1.5 * pace)
+
+    helpers = [asyncio.create_task(level()), asyncio.create_task(obey())]
+    main = asyncio.create_task(script())
+    ended = asyncio.create_task(stop.wait())
+    await asyncio.wait((main, ended), return_when=asyncio.FIRST_COMPLETED)
+    for task in (*helpers, main, ended):
+        task.cancel()
+    return {"reason": "stop" if stop.is_set() else "finished", "actions": 0}

@@ -1,0 +1,8 @@
+{
+  "uuid": "buddy@jonastuechler.at",
+  "name": "Buddy",
+  "description": "Shows what Buddy hears and does while it controls the desktop.",
+  "shell-version": ["50"],
+  "url": "https://github.com/TueJon/buddy",
+  "version-name": "1.0.0"
+}

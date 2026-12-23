@@ -1,0 +1,30 @@
+/* The faint shadow widens the repainted area. Without it the tips of letters stay behind. */
+.buddy-title { font-size: 27px; font-weight: 800; letter-spacing: -0.4px; text-shadow: 0 0 4px rgba(0, 0, 0, 0.06); }
+.buddy-start { padding: 12px 34px; font-size: 16px; font-weight: 700; }
+.buddy-orb { background: none; box-shadow: none; padding: 0; border-radius: 999px; }
+.buddy-orb:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -26px; }
+.buddy-chip { padding: 5px 12px; font-size: 13px; font-weight: 500; }
+.buddy-example { padding: 14px 16px; border-radius: 14px; }
+.buddy-example label { font-weight: 500; }
+.buddy-state { font-weight: 700; font-size: 13px; }
+.buddy-clock { font-size: 13px; }
+.buddy-bar { padding: 10px 14px 14px 14px; }
+.buddy-question {
+  background: color-mix(in srgb, var(--warning-bg-color) 17%, var(--card-bg-color));
+  border-radius: 16px; padding: 16px;
+}
+.buddy-question .heading { font-size: 15px; }
+
+.timeline { background: none; }
+.timeline > row { background: none; padding: 4px 2px; }
+.bubble { padding: 9px 14px; border-radius: 18px; }
+.bubble.user { background: var(--accent-bg-color); color: var(--accent-fg-color); border-bottom-right-radius: 6px; }
+.bubble.buddy { background: var(--card-bg-color); border-bottom-left-radius: 6px; }
+.act-icon { background: color-mix(in srgb, var(--accent-bg-color) 16%, transparent); color: var(--accent-color); border-radius: 99px; padding: 7px; }
+.act.off { opacity: 0.5; }
+.keycap {
+  background: var(--card-bg-color); border: 1px solid var(--border-color); border-bottom-width: 3px;
+  border-radius: 7px; padding: 2px 9px; font-weight: 600; font-size: 13px;
+}
+.step-dot { min-width: 8px; min-height: 8px; border-radius: 9px; background: color-mix(in srgb, currentColor 22%, transparent); }
+.step-dot.on { min-width: 24px; background: var(--accent-bg-color); }
