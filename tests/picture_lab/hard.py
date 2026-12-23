@@ -71,4 +71,5 @@ def main(folder, zoom=1.0):
     print(Counter(t["kind"] for t in tasks))
 
 
-main(sys.argv[1], float(sys.argv[2]) if len(sys.argv) > 2 else 1.0)
+if __name__ == "__main__":
+    main(sys.argv[1], float(sys.argv[2]) if len(sys.argv) > 2 else 1.0)
