@@ -5,7 +5,10 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import org.xmlpull.v1.XmlSerializer;
 
-/** Prints the active window as one line of XML for each line it gets. Runs as shell, nothing is installed. */
+/**
+ * An empty line prints the active window as one line of XML. "text BASE64" puts UTF-8 text into the focused
+ * field, which also covers umlauts that "input text" cannot type. Runs as shell, nothing is installed.
+ */
 public final class Reader {
     public static void main(String[] args) throws Exception {
         Class<?> type = Class.forName("com.android.uiautomator.core.UiAutomationShellWrapper");
@@ -15,7 +18,11 @@ public final class Reader {
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
         PrintStream out = new PrintStream(new FileOutputStream(FileDescriptor.out), true, "UTF-8");
         out.println("ready");
-        while (in.readLine() != null) {
+        for (String line; (line = in.readLine()) != null; ) {
+            if (line.startsWith("text ")) {
+                out.println(fill(ui, line.substring(5)) ? "ok" : "no");
+                continue;
+            }
             try { ui.waitForIdle(200, 1500); } catch (java.util.concurrent.TimeoutException busy) { }
             ui.clearCache();
             AccessibilityNodeInfo root = ui.getRootInActiveWindow();
@@ -32,6 +39,20 @@ public final class Reader {
         System.exit(0);
     }
 
+    static boolean fill(UiAutomation ui, String code) {
+        String text = new String(android.util.Base64.decode(code, 0), StandardCharsets.UTF_8);
+        for (int attempt = 0; attempt < 10; attempt++) {
+            AccessibilityNodeInfo field = ui.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (field != null && field.isEditable() && !field.isPassword()) {
+                android.os.Bundle value = new android.os.Bundle();
+                value.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+                return field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, value);
+            }
+            android.os.SystemClock.sleep(100);
+        }
+        return false;
+    }
+
     static void node(XmlSerializer xml, AccessibilityNodeInfo n) throws IOException {
         if (!n.isVisibleToUser()) return;
         android.graphics.Rect r = new android.graphics.Rect();
@@ -45,6 +66,7 @@ public final class Reader {
         put(xml, "clickable", n.isClickable());
         put(xml, "checkable", n.isCheckable());
         put(xml, "checked", n.isChecked());
+        put(xml, "editable", n.isEditable());
         put(xml, "enabled", n.isEnabled());
         put(xml, "selected", n.isSelected());
         put(xml, "focused", n.isFocused());

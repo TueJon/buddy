@@ -13,3 +13,4 @@ __pycache__/
 runs/
 dist/
 android/build/
+android/app/build/

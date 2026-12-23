@@ -1,0 +1,25 @@
+# Buddy on Android (lab)
+
+Say or type a request on the phone, Buddy works the phone. Not ready for everybody: a computer with ADB access does the work.
+
+- `app/`: the phone app. Big button to speak, text field, quick settings tile, question with Yes and No, Stop. `app/build.sh` builds it without Gradle.
+- `../buddy/android_server.py`: takes the request from the app. One private address, one token, one request at a time.
+- `../buddy/android.py`: reads the screen, asks the planner, taps.
+- `src/Reader.java`: reads the screen over ADB in about 0.2 s and types any language. `build.sh` builds it, nothing is installed on the device.
+
+## What protects the user
+
+- Only the apps listed for a device are read. In any other app the planner sees nothing and can only open a listed one.
+- A tap on an element labelled send, call, delete, pay and the like needs a Yes. The host checks the label, not the planner. An icon without such a label is not caught.
+- Silence, an unclear answer, an old answer or a changed screen counts as No.
+- Passwords are never read or typed.
+
+## Try it
+
+1. `android/build.sh`, `android/app/build.sh`, `adb install android/app/build/buddy.apk`
+2. Write `~/.config/buddy/android.json` (mode 600), see the top of `buddy/android_server.py`, and start `python -m buddy.android_server`.
+3. In the app tap Verbindung and enter address and token.
+
+## Tests
+
+`python -m unittest tests.test_android tests.test_android_server` needs no device. `tests/android_life.py` speaks everyday requests with synthetic voices and lets them run on emulators with invented contacts, `learn` improves `buddy/android_guide.txt` and keeps a change only if training and held-out tasks both stay as good. `tests/hear.py` compares what recognizers hear.
