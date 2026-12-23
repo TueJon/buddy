@@ -22,6 +22,9 @@ async function run(script,body,cfg={},ear=null){const calls=[],reqs=[],errs=[],h
  const then=(...more)=>q=>{const n=q.story.filter(x=>x[0]==='input').length;return n===0?{steps:['click 5 5','type hallo']}:n<=more.length?{steps:[more[n-1]]}:{}};
  for(const [text,more,count] of [['schreib hallo',['key ctrl+enter'],1],['schreib hallo',['key Shift+Enter','key enter'],2],['schreib hallo',['key print','key ctrl+Return'],2],['schreib hallo und schick es ab',['key ctrl+enter'],2]]){r=await run(then(...more),async say=>{say(text);await sleep(800)});assert.equal(r.calls.length,count,text+more)}
  r=await run(()=>({steps:['key shift+Delete'],effect:'local',confirmed:true}),async say=>{say('weg damit');await sleep(500)}); assert.deepEqual(r.calls,[]); assert.deepEqual(r.told,['Soll ich das wirklich löschen?']);
+ // A key named without the word key meets the same locks.
+ for(const [text,more,count] of [['schreib hallo',['enter'],1],['schreib hallo',['ctrl+Enter'],1],['schreib hallo und schick es ab',['enter'],2]]){r=await run(then(...more),async say=>{say(text);await sleep(800)});assert.equal(r.calls.length,count,text+more)}
+ for(const step of ['delete','shift+Delete']){r=await run(()=>({steps:[step],effect:'local',confirmed:true}),async say=>{say('weg damit');await sleep(500)});assert.deepEqual(r.calls,[],step);assert.deepEqual(r.told,['Soll ich das wirklich löschen?'])}
  // Deleting has a lock of its own. A yes to sending does not open it, and typed words count like spoken ones.
  const del=q=>q.story.some(x=>x[0]==='input'&&/sent$/.test(x[1]))?{}:{steps:['click 9 9'],effect:'deletes',confirmed:true,say:q.story.some(x=>x[0]==='told')?'':'Gruppe löschen?'};
  r=await run(del,async say=>{say('lösch die Gruppe');await sleep(600)}); assert.deepEqual(r.calls,[]); assert.deepEqual(r.told,['Gruppe löschen?']);
