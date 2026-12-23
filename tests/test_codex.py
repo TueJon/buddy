@@ -1,6 +1,8 @@
 import os
 import stat
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -22,6 +24,10 @@ for line in sys.stdin:
     out({"id": m["id"], "result": result})
     if m["method"] == "turn/start":
         t = p["threadId"]
+        if p["input"][0]["text"] == "hang":
+            error = {"message": "Reconnecting... 1/5", "additionalDetails": "last status: 429 Too Many Requests"}
+            out({"method": "error", "params": {"threadId": t, "willRetry": True, "error": error}})
+            continue
         if p["input"][0]["text"] == "fail":
             out({"method": "error", "params": {"threadId": t, "willRetry": False, "error": {"message": "limit"}}})
         else:
@@ -60,6 +66,31 @@ class CodexPlan(unittest.TestCase):
     def test_a_failure_is_reported_and_the_next_call_works(self):
         with self.assertRaisesRegex(RuntimeError, "limit"):
             self.ask("fail")
+        self.assertIn("thread", self.ask())
+
+    def test_old_servers_end_with_their_last_thread(self):
+        first = self.plan.servers[0]
+        for _ in range(codex.TURNS * codex.THREADS * 2):
+            self.ask()
+            for _ in range(200):
+                if self.plan.idle[self.role]:
+                    break
+                time.sleep(0.01)
+        self.assertLessEqual(len(self.plan.servers), 2)
+        self.assertNotIn(first, self.plan.servers)
+        first.process.wait(3)
+        last = self.plan.servers[-1]
+        self.plan.close()
+        self.assertIsNotNone(last.process.poll())
+        self.plan.idle.clear()
+        with self.assertRaisesRegex(RuntimeError, "ended"):
+            self.ask()
+
+    def test_silence_names_the_reason(self):
+        real = threading.Event.wait
+        short = patch.object(threading.Event, "wait", lambda event, limit=None: real(event, min(limit or 1, 1)))
+        with short, self.assertRaisesRegex(TimeoutError, "429"):
+            self.ask("hang")
         self.assertIn("thread", self.ask())
 
     def test_sound_files_are_private_and_end_with_the_session(self):

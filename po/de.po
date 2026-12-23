@@ -91,6 +91,12 @@ msgstr "Das ChatGPT-Abo antwortet nicht"
 msgid "Sign in with “codex login”, or choose the OpenAI API in Preferences."
 msgstr "Melde dich mit „codex login“ an oder wähle in den Einstellungen die OpenAI-API."
 
+msgid "ChatGPT takes no more requests right now"
+msgstr "ChatGPT nimmt gerade keine Anfragen mehr an"
+
+msgid "Wait a minute and start again. Other programs that use your plan count too."
+msgstr "Warte eine Minute und starte neu. Andere Programme, die dein Abo nutzen, zählen mit."
+
 msgid "No connection to OpenAI"
 msgstr "Keine Verbindung zu OpenAI"
 
