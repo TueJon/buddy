@@ -109,6 +109,7 @@ addEventListener("click", e => {
   paint();
 });
 addEventListener("dblclick", e => { const what = hit(e); if (what?.startsWith("sel|")) { const [, w, i] = what.split("|"); later(w, "app", () => put(w + ".opened", +i)); } });
+addEventListener("contextmenu", e => { e.preventDefault(); const [name, w, i] = hit(e)?.split("|") || []; if (name === "sel") { put(w + ".sel", +i); menu = w + i; paint(); } });
 addEventListener("keydown", e => {
   e.preventDefault();
   const c = C.windows.find(w => w.id === A), key = e.key, web = c?.app === "web", now = A && (S[A + ".tab"] ?? 0);
@@ -132,10 +133,14 @@ addEventListener("keydown", e => {
   if (key === "Escape") { menu = null; F = null; return paint(); }
   if (web && key === "F5") { DO.load(A); return paint(); }
   if (c?.app === "music" && key === " " && !F) { DO.flip(A + ".playing"); return paint(); }
+  if (c?.app === "files" && !F && S[A + ".sel"] !== undefined && !S[`${A}.gone.${S[A + ".sel"]}`]) {
+    if (key === "Delete") { put(`${A}.gone.${S[A + ".sel"]}`, "papierkorb"); return paint(); }
+    if (key === "Enter") { const w = A, i = S[A + ".sel"]; return later(w, "app", () => put(w + ".opened", i)); }
+  }
   if (!F) return;
   if (key === "Enter") {
     if (F.includes(".line.")) { const i = F.split(".").pop(), w = F.split(".")[0]; if (S[F]) { put(`${w}.ran.${i}`, [...(S[`${w}.ran.${i}`] || []), S[F]]); put(F, ""); } }
-    else if (F.endsWith(".addr")) { const w = F.slice(0, -5), to = S[F]; F = null; if (to) DO.go(w, to); }
+    else if (F.endsWith(".addr")) { const w = F.slice(0, -5), to = S[F]?.trim().replace(/^https?:\/\/|\/$/g, ""); F = null; if (to) DO.go(w, to); }
     else if (F.includes(".draft.") && !e.shiftKey) DO.say(F.split(".")[0]);
     else put(F, (S[F] || "") + "\n");
   } else if (key === "Backspace") put(F, window.all === F ? "" : (S[F] || "").slice(0, -1));

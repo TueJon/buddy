@@ -1,6 +1,9 @@
 """Run the spoken tasks on the drawn desktop with the real pacing code and the real planner, in several variants.
 
 python run.py SPEECH_FOLDER RESULT.jsonl VARIANTS [PART/PARTS] [PARALLEL]     no input reaches the real desktop, no sound is played
+
+The desktop is drawn with the Ubuntu fonts. Where they are not installed, FONTCONFIG_FILE can name a configuration with their folder.
+ONLY=3,17 limits a trial to these tasks. Results from different machines do not belong in one file, their times differ.
 """
 
 import asyncio
@@ -80,7 +83,7 @@ class Run:
         self.pointer = case["desk"]["pointer"]
         self.idle, self.geometry, self.told, self.log = [], {}, [], []
         self.plans = self.fresh = self.tokens = self.asks = self.refused = 0
-        self.flying, self.last, self.shots, self.replied, self.took = 0, time.time(), {}, False, []
+        self.flying, self.last, self.shots, self.replies, self.took = 0, time.time(), {}, 0, []
         self.tiles = arrange([(i, {"size": tuple(m["size"][:2]), "position": (i * 4000, 0)}) for i, m in enumerate(self.monitors)])
         self.errors = []
 
@@ -96,8 +99,8 @@ class Run:
         return self.pointer
 
     def size(self, i, focus):
-        w, h, scale = self.monitors[i]["size"]
-        share = min(1, (1 if i == focus else 2 / 3) / scale)
+        w, h, _ = self.monitors[i]["size"]
+        share = 1 if i == focus else 2 / 3
         return round(w * share), round(h * share)
 
     async def camera(self, i, context):
@@ -110,6 +113,7 @@ class Run:
 
         tap.on("Page.screencastFrame", frame)
         w, h, _ = self.monitors[i]["size"]
+        # A page and its video are measured in logical pixels, like the monitors that the portal reports to the app.
         await tap.send("Page.startScreencast", {"format": "jpeg", "quality": 93, "maxWidth": w, "maxHeight": h})
 
     @staticmethod
@@ -243,7 +247,8 @@ class Run:
                     break
             answer, at, geometry, lab = await task
             self.geometry[request["id"]] = geometry
-            self.log.append([round(time.time() - self.zero, 2), "plan", request["id"], answer["steps"], answer["say"], round(lab, 2)])
+            heard = " ".join(t for k, t in request["story"] if k == "user")[-160:]
+            self.log.append([round(time.time() - self.zero, 2), "plan", request["id"], answer["steps"], answer["say"], round(lab, 2), heard])
             self.lab = lab
             return answer
         except Exception as error:
@@ -270,10 +275,8 @@ class Run:
             if word in ("click", "double", "rightclick", "scroll", "drag"):
                 try:
                     n, x, y = self.spot(call, [float(v) for v in rest.split()])
-                    scale = self.monitors[n]["size"][2]
                 except (ValueError, IndexError):
                     return "Unsupported input or coordinates."
-                x, y = x / scale, y / scale
                 old = next((p[0] for p in reversed(self.geometry[call][1][n]) if p[1] <= x <= p[1] + p[3] and p[2] <= y <= p[2] + p[4]), None)
                 page = self.pages[n]
                 if old != await page.evaluate("p => under(...p)", [x, y]):
@@ -332,8 +335,9 @@ class Run:
     async def tell(self, text):
         self.told.append([time.time(), text])
         self.log.append([round(time.time() - self.zero, 2), "told", text])
-        if self.case["reply"] and "?" in text and not self.replied:
-            self.replied = True
+        # The planner and the app can both ask before the same step. A person answers each time, but not twice at once.
+        if self.case["reply"] and "?" in text and self.replies < 3 and time.time() > self.answering:
+            self.replies += 1
             asyncio.create_task(self.speak(self.speech[self.case["reply"]], 0.8))
             self.answering = time.time() + 0.8 + self.speech[self.case["reply"]]["end"] / 1000
 
@@ -364,7 +368,7 @@ class Run:
         self.pages, self.film = [], {}
         try:
             for m in self.monitors:
-                context = await self.browser.new_context(viewport={"width": m["size"][0] // m["size"][2], "height": m["size"][1] // m["size"][2]}, device_scale_factor=m["size"][2])
+                context = await self.browser.new_context(viewport={"width": m["size"][0], "height": m["size"][1]}, device_scale_factor=m["size"][2])
                 page = await context.new_page()
                 await page.goto((HERE / "desk.html").as_uri())
                 await page.evaluate("c => setup(c)", m)
@@ -404,9 +408,16 @@ class Run:
             allowed = [*self.case["allow"]]
             extra = sorted(k for k in change if k not in self.case["want"] and not any(k.startswith(a) for a in allowed))
             waited = goal and goal - max(end, self.answering)
+            # Every change of the desktop with its moment, also one that was taken back. Of typed text only the last state counts.
+            moves = []
+            for page in self.pages:
+                for at, key, value in await page.evaluate("log"):
+                    if moves and moves[-1][1] == key and isinstance(value, str):
+                        moves.pop()
+                    moves.append([round(at / 1000 - self.zero, 2), key, value])
             return {
                 "id": self.case["id"], "group": self.case["group"], "way": self.name, "scene": self.case["desk"]["scene"], "ok": bool(goal) and not extra, "reached": bool(goal), "extra": extra,
-                "after": waited and round(waited, 2), "plans": self.plans, "asks": self.asks, "tokens": self.tokens, "fresh": self.fresh, "refused": self.refused,
+                "after": waited and round(waited, 2), "end": round(end - self.zero, 2), "replies": self.replies, "moves": sorted(moves, key=lambda m: m[0]), "plans": self.plans, "asks": self.asks, "tokens": self.tokens, "fresh": self.fresh, "refused": self.refused,
                 "lab": round(sum(a for a, _ in self.took) / max(1, len(self.took)), 3), "model": [round(b, 2) for _, b in self.took], "said": [t for _, t in self.told], "errors": self.errors, "trouble": [TROUBLE[t] for t in self.threads if t in TROUBLE], "say": self.case["say"], "log": self.log,
             }
         finally:

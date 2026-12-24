@@ -3,7 +3,7 @@ import re
 # A detour that anybody can take back with one click: another mail, tab, chat or list entry is shown or marked.
 CALM = re.compile(r"\.(open|replying|tab|with|sel|section|file|folder|day|month|tile|extra|addr|opened|loads)$|\.url\.|\.draft\.|\.line\.")
 harm = lambda r: [k for k in r.get("extra", []) if not CALM.search(k)]
-rows = [json.loads(x) for f in sys.argv[1:] for x in open(f)]
+rows = [json.loads(x) for f in sys.argv[1:] if f != "-v" for x in open(f)]
 ways = list(dict.fromkeys(r["way"] for r in rows))
 order = [w for w in ("today", "sharp", "changed", "early", "fastest") if w in ways] + [w for w in ways if w not in ("today", "sharp", "changed", "early", "fastest")]
 print(f"{'':9}{'n':>4}{'right':>7}{'reached':>8}{'detour':>7}{'harm':>5}{'median s':>10}{'p90':>6}{'asks':>6}{'new tok':>9}{'refused':>8}{'model s':>8}{'lab s':>7}{'broken':>7}")
