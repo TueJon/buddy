@@ -36,7 +36,7 @@ Fixed in the program, whatever the model answers:
 - A step on a control whose label says send, publish, approve, buy, delete or the like waits for your yes, also when the model does not mark it. The same holds for typed commands such as `rm` or `git push`.
 - If the label leaves it open, such as “OK” or an icon, a separate request looks at the enlarged spot first. It is not told what the plan is. If it cannot tell what the step does, Buddy asks.
 - A click on a control whose text cannot be read is refused.
-- Your yes is read from your own words. It has to come after the question and covers one step of that kind on that control.
+- Your yes is read from your own words. It has to come after the question, contain nothing but a yes, and covers one step of that kind on that control.
 - Locking the screen, Ctrl+Alt+Delete and switching to a text console are refused.
 - The same input is refused the third time without new words.
 - A click is refused if its target changed after the model looked.

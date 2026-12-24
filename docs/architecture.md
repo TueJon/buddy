@@ -32,10 +32,12 @@ The application never sees sound or pictures. The key is only in the environment
 
 The planner flags steps that reach other people or are final, but it does not flag all of them. So `eager.js` judges every step itself, without that flag:
 
-1. The planner has to copy the words on the control into `on`. `HARM` holds the words that send, approve, buy or delete. One of them on a short label holds the step back at once. Typed commands are judged by their text (`SHELL`).
-2. Doubt, such as an icon, “OK”, a long label or a click while typed text waits, leads to a second look: `closeup` in `engine.js` enlarges the spot and `LOOKER` in `providers/__init__.py` reads it. That conversation is not told what the plan is, because it would only agree with it. It takes about a second and most steps do not need it.
+1. The planner has to copy the words on the control into `on`. `HARM` holds the words that send, approve, buy or delete. One of them on a short label holds the step back at once. Typed commands are judged by their text (`SHELL`). `caret` remembers what was typed since the last click, also after Tab or End, so Enter and Space are judged by what they submit. Enter on something that a key of the same call has only just brought up, such as the last command, is refused, because nobody has seen it.
+2. Doubt, such as an icon, “OK”, a long label or a click while typed text waits, leads to a second look: `closeup` in `engine.js` enlarges the spot and `LOOKER` in `providers/__init__.py` reads it. That conversation is not told what the plan is, because it would only agree with it. It takes about a second and most steps do not need it. Its answer is only used again while the picture of the spot stays the same.
 3. A click on a control that cannot be read is refused. If the second look fails, the step waits for a yes.
-4. `answered` and `agreed` read the yes from the user's own words, not from the planner. It has to begin after the question, covers one step of the same kind on the same control, and lapses with a new sentence.
+4. `answered` and `agreed` read the yes from the user's own words, not from the planner. It has to begin after the question, and every word of it has to belong to a yes: “yes, to Peter” or “delete all of them?” is asked about again. It lapses with a new sentence.
+5. `matches` compares the control with the question. The yes covers one step of the same kind, at the same place, on a label that says no more than the question did. “Delete all” needs its own yes, and so does Delete after Ctrl+A. Two final acts in one call are refused.
+6. `deed` decides whether a question of the planner counts. “Shall I send it to Anna?” does. A question with “or”, with “not”, or about a name that only contains such a word does not.
 
 Only the planner's own words tell the program what is on a control. A harmless label that was misread with full confidence is therefore not noticed.
 
