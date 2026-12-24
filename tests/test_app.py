@@ -142,6 +142,8 @@ class Events(unittest.TestCase):
             ("The target changed or moved after your view. Look again.", "changed"),
             ("Your own status window covers that place. Ask the user to move it.", "covered"),
             ("The user corrected the task.", ""),
+            ("no picture of this monitor yet, act only on monitors that show one", "unseen"),
+            ("one monitor has no picture yet, so the keyboard may reach a hidden window.", "unseen"),
             ("Too many pending inputs.", "refused"),
             (None, ""),
         ):
@@ -210,6 +212,27 @@ class Events(unittest.TestCase):
         self.assertEqual(asyncio.run(run())["reason"], "finished")
         # The text arrives before the input goes on, so the next plan knows it.
         self.assertEqual(calls, ["the other one", [[100, 100, 10, 10]], None])
+
+    def test_monitors_without_a_picture_are_reported_once_by_place(self):
+        import asyncio
+        from types import SimpleNamespace
+
+        out = []
+
+        async def engine(_worker, _task, *, local, observe, **_more):
+            local.mask({"tiles": [], "places": [[1920 * n, 0, 1920, 1080] for n in (1, 0)]})
+            for missing in ([], [0, 1], [0, 1], [1], []):
+                observe({"ready": True, "frames": 1, "now": 0, "missing": missing})
+            return {}
+
+        async def run():
+            with (patch("buddy.rtc.run", engine),
+                  patch("buddy.providers.Eager", lambda **_o: SimpleNamespace(connect=lambda: None))):
+                await service.session({}, lambda e, **f: out.append((e, f)), asyncio.Queue())
+
+        asyncio.run(run())
+        left, right = {"number": 2, "where": "left"}, {"number": 1, "where": "right"}
+        self.assertEqual([f["missing"] for e, f in out if e == "screens"], [[right, left], [left], []])
 
     def test_shown_models_are_the_ones_the_engine_uses(self):
         from buddy.providers import Eager
@@ -290,6 +313,22 @@ class Session(unittest.TestCase):
         self.buddy.take({"e": "result", "state": "cancelled", "aim": "Open the tab", "why": ""})
         self.assertIsNone(self.buddy.notice)
         self.assertEqual(self.buddy.items[-1]["state"], "cancelled")
+
+    def test_a_missing_screen_is_named_until_its_picture_arrives(self):
+        left, third = {"number": 1, "where": "left"}, {"number": 3, "where": ""}
+        self.buddy.take({"e": "screens", "missing": [left, third]})
+        notice = self.buddy.notice
+        self.assertEqual((notice["kind"], notice["screens"]), ("missing", [left, third]))
+        text = model.unseen(notice["screens"])
+        self.assertIn(model.SCREENS["left"], text)
+        self.assertIn("3", text)
+        # A silent microphone matters more.
+        self.buddy.take({"e": "warn", "code": "silent"})
+        self.assertEqual(self.buddy.notice["kind"], "silent")
+        self.buddy.take({"e": "warn", "code": "heard"})
+        self.buddy.take({"e": "screens", "missing": []})
+        self.assertIsNone(self.buddy.notice)
+        self.assertEqual(model.unseen([]), "")
 
     def test_a_refused_text_goes_back_to_where_it_was_typed(self):
         for origin, back in (("window", None), ("overlay", "the other one")):

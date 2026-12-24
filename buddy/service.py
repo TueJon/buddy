@@ -5,7 +5,9 @@ writes one JSON command per line. Closing standard input ends the session. The p
 key comes from the environment and is never part of an event.
 
 Events   stage, live, level, heard, understood, act, delivered, result, click, say, refused,
-         quota, warn, end
+         quota, warn, screens, end
+         screens lists the monitors without a picture, {"missing": [{"number": 1, "where":
+         "left"}]}, whenever that changes. An unclear position is an empty text.
 Commands {"do": "stop"}, {"do": "mute", "on": true}, {"do": "say", "text": "..."},
          {"do": "cover", "box": [x, y, width, height]} where the client's own window is,
          {"do": "typing", "on": true} while the user types to Buddy
@@ -24,6 +26,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from .monitors import project
+from .unseen import whereabouts
 
 OVERLAY = (
     "A plain grey rectangle in the picture hides your own floating status window. Ignore it "
@@ -176,6 +179,8 @@ def reason(text):
         return "covered"
     if "target changed" in text or "took the place" in text:
         return "changed"
+    if "no picture" in text:
+        return "unseen"
     return "" if not text or "the user" in text or "superseded" in text else "refused"
 
 
@@ -264,11 +269,16 @@ async def session(options, write, commands):
 
     live = False
     quiet = False
+    missing = []
     stats = {}
 
     def observe(state):
-        nonlocal live, quiet, stats
+        nonlocal live, quiet, missing, stats
         stats = state
+        if state.get("missing", missing) != missing:
+            missing = state["missing"]
+            where = whereabouts(desktop["places"])
+            write("screens", missing=[{"number": i + 1, "where": where[i]} for i in missing])
         if not live and state.get("ready") and state.get("frames"):
             live = True
             left = state.get("deadline")

@@ -12,20 +12,24 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 
 CODE = Path(__file__).resolve().parents[1] / "buddy"
-SETUP = """async ({engine, speech, grid, boundaries, turns, pace, mask}) => {
+SETUP = """async ({engine, speech, grid, boundaries, turns, pace, mask, tiles, missing}) => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const results = window.results = {}, done = window.done = [];
   const looks = window.looks = [], shows = window.shows = [], images = window.images = {};
   window.answer = {state:"dispatched"};
   window.execute = async batch => { done.push(batch); return answer; };
   window.interruptInput = window.revoke = () => {};
+  // Monitors that send nothing. Every other one shows the same picture.
+  const silent = window.silent = new Set(missing);
   // The object is a textured square on a plain screen.
   const screen = new OffscreenCanvas(1440, 900), ctx = screen.getContext("2d");
   window.object = {x:700, y:450};
   const encoder = new VideoEncoder({error:e => { throw e; }, output:chunk => {
     const data = new Uint8Array(chunk.byteLength);
     chunk.copyTo(data);
-    window.push({key:chunk.type === "key", ts:chunk.timestamp, v:btoa(String.fromCharCode(...data))});
+    const frame = {key:chunk.type === "key", ts:chunk.timestamp, v:btoa(String.fromCharCode(...data))};
+    for (const [index] of (tiles || [0]).entries())
+      if (!silent.has(index)) window.push({...frame, index});
   }});
   encoder.configure({codec:"vp8", width:1440, height:900, bitrate:4e6, latencyMode:"realtime"});
   const adapter = (config, media, emit) => {
@@ -34,8 +38,9 @@ SETUP = """async ({engine, speech, grid, boundaries, turns, pace, mask}) => {
       result:(call, payload, image) => { images[call.id] = image?.(60000) || null; results[call.id] = payload; },
       ...(turns ? {look:image => looks.push(image(60000)), show:image => shows.push(image(60000))} : {})};
   };
-  await (0, eval)(engine)({local:true, pictures:turns, patience:300, mask}, adapter, (0, eval)(speech));
+  await (0, eval)(engine)({local:true, pictures:turns, patience:300, mask, tiles, missing}, adapter, (0, eval)(speech));
   let first = true;
+  window.renew = () => { first = true; };
   setInterval(() => {
     ctx.fillStyle = "#dde"; ctx.fillRect(0, 0, 1440, 900);
     const {x, y} = window.object;
@@ -90,7 +95,16 @@ WIRE = """async ({adapter}) => {
 
 class EngineChecks(unittest.IsolatedAsyncioTestCase):
     async def play(
-        self, script, *, grid=1000, boundaries=False, turns=False, pace=None, mask=None
+        self,
+        script,
+        *,
+        grid=1000,
+        boundaries=False,
+        turns=False,
+        pace=None,
+        mask=None,
+        tiles=None,
+        missing=None,
     ):
         async with async_playwright() as pw:
             browser = await pw.chromium.launch(
@@ -114,6 +128,8 @@ class EngineChecks(unittest.IsolatedAsyncioTestCase):
                     "turns": turns,
                     "pace": pace,
                     "mask": mask,
+                    "tiles": tiles,
+                    "missing": missing,
                 },
             )
             result = await page.evaluate(script)
@@ -286,6 +302,37 @@ class EngineChecks(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(shown[0], 120)
         self.assertLess(shown[1], 80)
         self.assertEqual((third, count), ("sent", 1))
+
+    async def test_a_monitor_without_a_picture_stays_dark_until_it_joins(self):
+        before, dark, after, bright, state = await self.play(
+            """async () => {
+          const pixel = async id => {
+            const bitmap = await createImageBitmap(await (await fetch(images[id])).blob());
+            const flat = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+            flat.drawImage(bitmap, 0, 0);
+            const at = x => [...flat.getImageData(bitmap.width * x, bitmap.height * 0.1, 1, 1).data];
+            return [at(0.05), at(0.95)];
+          };
+          const before = [...stats.missing];
+          answer = {state:"blocked", reason:"no picture of this monitor yet"};
+          await ask("c1", "click 100 100");
+          const dark = await pixel("c1"), state = results.c1.state;
+          // A decoder needs a key frame first, as the capture sends one to a late monitor.
+          renew();
+          silent.clear();
+          while (stats.missing.length) await sleep(20);
+          await sleep(300);
+          await ask("c2", "click 100 100");
+          return [before, dark, [...stats.missing], await pixel("c2"), state];
+        }""",
+            turns=True,
+            tiles=[[0, 0, 720, 900], [720, 0, 720, 900]],
+            missing=[0],
+        )
+        self.assertEqual((before, after, state), ([0], [], "blocked"))
+        self.assertTrue(all(v < 60 for v in dark[0][:3]), dark)
+        for pixel in (dark[1], *bright):
+            self.assertTrue(all(v > 200 for v in pixel[:3]), (dark, bright))
 
     async def test_only_the_first_refused_repetition_sends_a_picture(self):
         first, second, sent, blocked = await self.play(

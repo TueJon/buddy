@@ -55,6 +55,7 @@ You can go on using the computer. Buddy waits while you type into its floating w
 | “OpenAI does not accept the key” | Enter it again in Preferences, Account. |
 | “The limit of your OpenAI account is reached” | Raise it at platform.openai.com or wait a moment. |
 | “The ChatGPT plan does not answer” | Run `codex login` in a terminal, or choose the OpenAI API in Preferences. |
+| “No picture yet: left screen” | Buddy works on your other screens and does nothing on that one. It joins by itself once a picture arrives. If it stays missing, end the session and start it again. |
 | “More than one keyboard layout is set” | Keep a single layout in the GNOME settings, otherwise typed text comes out wrong. |
 | It clicks beside the target or misreads text | Share only the screen you work on. |
 

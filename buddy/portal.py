@@ -6,12 +6,14 @@ import sys
 import threading
 import time
 from contextlib import suppress
+from functools import partial
 
 from .intake import operate
 from .keymap import keys
 from .monitors import arrange, locate
 from .mutter import Gio, GLib, Gst
 from .seat import capture, emit
+from .startup import SILENT, Opening, share
 
 BUS = "org.freedesktop.portal.Desktop"
 ROOT = "/org/freedesktop/portal/desktop"
@@ -167,63 +169,48 @@ class Portal:
                 self.call("org.freedesktop.portal.Session", "Close", None, self.session)
 
 
-def start_video(portal, pipes):
-    """Retry only missing first frames, on the same authorized nodes."""
-    sources = []
-    diagnostics = []
-    for index, tile in enumerate(portal.tiles, 1):
-        for attempt in (1, 2):
-            if portal.closed.is_set():
-                raise RuntimeError("Desktop closed during capture startup")
-            source = portal.source(tile)
-            if attempt == 2:
-                # Request system memory explicitly on the fallback path.
-                source += " ! video/x-raw"
-            pipe = pipeline(source, tile.h, tile.w)
-            pipes.append(pipe)
-            sink = pipe.get_by_name("frames")
-            started = time.monotonic()
-            failed = pipe.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE
-            first = None if failed else sink.emit("try-pull-sample", 5 * Gst.SECOND)
-            elapsed = round(1000 * (time.monotonic() - started))
-            detail = "ok"
-            if not first:
-                detail = "startup failed" if failed else "first frame timeout"
-                msg = pipe.get_bus().pop_filtered(
-                    Gst.MessageType.ERROR | Gst.MessageType.EOS
-                )
-                if msg:
-                    detail = (
-                        msg.parse_error()[0].message[:200]
-                        if msg.type == Gst.MessageType.ERROR
-                        else "EOS"
-                    )
-            diagnostics.append(
-                {
-                    "monitor": index,
-                    "size": [tile.width, tile.height],
-                    "attempt": attempt,
-                    "ms": elapsed,
-                    "result": detail,
-                }
-            )
-            if first:
-                sources.append((sink, first))
+class View:
+    """The capture of one monitor. Each attempt opens the same authorized node anew."""
+
+    def __init__(self, portal, tile, attempt):
+        source = portal.source(tile)
+        if attempt % 2 == 0:
+            # Request system memory explicitly on every other attempt.
+            source += " ! video/x-raw"
+        self.attempt = attempt
+        self.pipe = pipeline(source, tile.h, tile.w)
+        self.sink = self.pipe.get_by_name("frames")
+
+    def trouble(self):
+        """Why the pipeline ended, or an empty text."""
+        kinds = Gst.MessageType.ERROR | Gst.MessageType.EOS
+        if not (msg := self.pipe.get_bus().pop_filtered(kinds)):
+            return ""
+        if msg.type == Gst.MessageType.EOS:
+            return "EOS"
+        return msg.parse_error()[0].message[:200]
+
+    def first(self, seconds, closed):
+        began = time.monotonic()
+        if self.attempt > 1:
+            # Let the stream settle before it is switched on. The compositor draws the whole
+            # screen once at that moment, and a still screen gives no second chance.
+            self.pipe.set_state(Gst.State.PAUSED)
+            closed.wait(0.3)
+        if self.pipe.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
+            return None, self.trouble() or "startup failed"
+        while not closed.is_set():
+            if sample := self.sink.emit("try-pull-sample", Gst.SECOND // 10):
+                return sample, "ok"
+            if trouble := self.trouble():
+                return None, trouble
+            if seconds is not None and time.monotonic() - began > seconds:
                 break
-            pipe.set_state(Gst.State.NULL)
-            pipes.pop()
-            if attempt == 1:
-                print(
-                    f"PipeWire · Monitor {index} · {detail} · neuer Versuch",
-                    file=sys.stderr,
-                    flush=True,
-                )
-                portal.closed.wait(0.25)
-        else:
-            emit(ready=False, capture=diagnostics)
-            return None
-    portal.capture_info = diagnostics
-    return sources
+            closed.wait(0.01)
+        return None, SILENT
+
+    def close(self):
+        self.pipe.set_state(Gst.State.NULL)
 
 
 def main():
@@ -255,37 +242,39 @@ def main():
     if len(sys.argv) != 3 or sys.argv[1] not in ("--share", "--all"):
         raise SystemExit("Use buddy-terminal --local")
     limit = int(sys.argv[2])
-    pipes = []
+    opening = None
     loop = GLib.MainLoop()
+
+    def monitor(bus):
+        while not portal.closed.is_set():
+            if bus.timed_pop_filtered(
+                200000000, Gst.MessageType.ERROR | Gst.MessageType.EOS
+            ):
+                portal.closed.set()
+
+    def show(index, view, first):
+        for target, args in (
+            (capture, (view.sink, portal.closed, first, index)),
+            (monitor, (view.pipe.get_bus(),)),
+        ):
+            threading.Thread(target=target, args=args, daemon=True).start()
+
     try:
         portal.start()
-        sources = start_video(portal, pipes)
-        if not sources:
-            return
-        emit(
-            ready=True,
-            capture=portal.capture_info,
+        # From here on a desktop that is closed ends the wait for pictures too.
+        threading.Thread(target=loop.run, daemon=True).start()
+        opening = Opening(portal.tiles, partial(View, portal), portal.closed)
+        if not share(
+            portal,
+            opening,
+            emit,
+            show,
             height=portal.video_height,
             layout=name,
             tiles=[t.rect() for t in portal.tiles],
             places=[t.place() for t in portal.tiles],
-        )
-        threading.Thread(target=loop.run, daemon=True).start()
-
-        def monitor(bus):
-            while not portal.closed.is_set():
-                if bus.timed_pop_filtered(
-                    200000000, Gst.MessageType.ERROR | Gst.MessageType.EOS
-                ):
-                    portal.closed.set()
-
-        for index, (sink, first) in enumerate(sources):
-            threading.Thread(
-                target=capture, args=(sink, portal.closed, first, index), daemon=True
-            ).start()
-            threading.Thread(
-                target=monitor, args=(pipes[index].get_bus(),), daemon=True
-            ).start()
+        ):
+            return
         operate(
             portal,
             table,
@@ -297,8 +286,8 @@ def main():
     finally:
         portal.close()
         loop.quit()
-        for pipe in pipes:
-            pipe.set_state(Gst.State.NULL)
+        if opening:
+            opening.close()
 
 
 if __name__ == "__main__":

@@ -3,6 +3,8 @@
 import math
 from dataclasses import dataclass
 
+from .unseen import POINTER, Unseen
+
 
 @dataclass(frozen=True)
 class Tile:
@@ -72,12 +74,20 @@ def project(tiles, places, box):
     return parts
 
 
-def check_targets(tiles, steps):
+def check_targets(tiles, steps, missing=()):
+    """Refuse positions outside the monitors, and those on a monitor without a picture."""
     for s in steps:
         if "x" not in s:
             continue
-        x, y = s["x"], s["y"]
-        locate(tiles, x, y)
+        points = [(s["x"], s["y"])]
         if s["kind"] == "drag":
-            for i in range(1, 13):
-                locate(tiles, x + (s["x2"] - x) * i / 12, y + (s["y2"] - y) * i / 12)
+            dx, dy = s["x2"] - s["x"], s["y2"] - s["y"]
+            points += [
+                (s["x"] + dx * i / 12, s["y"] + dy * i / 12) for i in range(1, 13)
+            ]
+        for x, y in points:
+            try:
+                locate(tiles, x, y)
+            except ValueError:
+                locate(missing, x, y)
+                raise Unseen(POINTER) from None

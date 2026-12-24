@@ -16,6 +16,7 @@ import threading
 import time
 
 from .monitors import check_targets
+from .unseen import Unseen, check_keyboard
 from .visual import perform, repeated, validate
 
 
@@ -54,6 +55,7 @@ class Fence:
 def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
     """Serialize input for ``desktop`` while the reader thread stays responsive."""
     previous = last_token = last_turn = None
+    aimed = False  # Whether the keyboard went to a visible window, see check_keyboard.
     count = 0
     cancel = desktop.closed
     incoming = queue.Queue()
@@ -91,9 +93,12 @@ def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
         if token is not last_token or turn != last_turn:
             # A correction or a new phrase ("louder") may need the same gesture again.
             previous, last_token, last_turn = None, token, turn
+            aimed = False
         try:
             steps = validate(batch)
-            check_targets(desktop.tiles, steps)
+            missing = getattr(desktop, "missing", ())
+            check_targets(desktop.tiles, steps, missing)
+            after = check_keyboard(steps, aimed) if missing else False
             if previous and repeated(previous, batch):
                 emit(state="blocked", reason="repeated input", **ref)
                 continue
@@ -108,7 +113,9 @@ def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
                     raise PermissionError
                 desktop.send(method, pattern, args, interrupted=token)
 
+            aimed = False  # Until every step has run.
             n = perform(batch, send, token, keymap=table)
+            aimed = after
             if any(step["kind"] != "wait" for step in steps):
                 previous = batch
             emit(
@@ -117,6 +124,8 @@ def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
                 ms=round(1000 * (time.monotonic() - start)),
                 **ref,
             )
+        except Unseen as error:
+            emit(state="blocked", reason=str(error), **ref)
         except (KeyError, ValueError, TypeError, AttributeError):
             emit(state="blocked", reason="unsupported input or coordinates", **ref)
         except PermissionError:

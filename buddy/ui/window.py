@@ -8,6 +8,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 
 from .. import report
 from . import history
+from .buddy import unseen
 from .i18n import _
 from .orb import Orb
 from .settings import problems
@@ -142,6 +143,9 @@ class Window(Adw.ApplicationWindow):
             child=Adw.Clamp(child=card, maximum_size=640), transition_type=Gtk.RevealerTransitionType.SLIDE_UP
         )
         self.status = box(self.state, self.clock, spacing=8, halign=Gtk.Align.CENTER, margin_bottom=8)
+        self.unseen = label(
+            "", "caption", "dim-label", justify=Gtk.Justification.CENTER, max_width_chars=70, margin_bottom=8
+        )
 
         self.middle = Gtk.Stack(vhomogeneous=False, transition_type=Gtk.StackTransitionType.CROSSFADE)
         self.middle.add_named(self.idle, "idle")
@@ -172,7 +176,7 @@ class Window(Adw.ApplicationWindow):
         bar = box(self.mic, self.entry, stop, spacing=10)
         bar.add_css_class("buddy-bar")
         self.controls = Gtk.Revealer(child=Adw.Clamp(child=bar, maximum_size=640), transition_type=Gtk.RevealerTransitionType.SLIDE_UP)
-        return box(self.banner, self.top, self.status, self.scroll, self.question, self.controls, vertical=True)
+        return box(self.banner, self.top, self.status, self.unseen, self.scroll, self.question, self.controls, vertical=True)
 
     def on_scrolled(self, edge):
         self.follow = edge.get_value() >= edge.get_upper() - edge.get_page_size() - 60
@@ -265,6 +269,8 @@ class Window(Adw.ApplicationWindow):
         )
         self.orb.set_mood(mood)
         self.status.set_visible(buddy.state == "live")
+        self.unseen.set_text(unseen(buddy.missing))
+        self.unseen.set_visible(buddy.state == "live" and bool(buddy.missing))
         if not busy:
             self.orb.set_level(0)
         self.title.set_visible(not busy or buddy.state != "live" or not buddy.items)

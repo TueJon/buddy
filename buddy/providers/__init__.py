@@ -72,10 +72,10 @@ class Hosted:
             params,
         )
 
-    def configuration(self, height, tiles=None):
+    def configuration(self, height, tiles=None, missing=()):
         from ..local import configuration
 
-        config = configuration(height, tiles)
+        config = configuration(height, tiles, missing)
         model = config["delegation"]["responses"]
         if self.audio:
             model["include_input_audio"] = True
@@ -224,7 +224,8 @@ class Eager:
         }
         self.local = threading.local()
 
-    def configuration(self, height, tiles=None):
+    def configuration(self, height, tiles=None, missing=()):
+        from ..unseen import instruction
         from ..visual import KEYS as NAMES
         from ..visual import SHORTCUTS
 
@@ -236,6 +237,7 @@ class Eager:
         if tiles and len(tiles) > 1:
             self.instructions += (
                 f" Monitors as [left,top,width,height]: {tiles}. Ignore black margins."
+                + instruction(missing)
             )
         if self.hint:
             self.instructions += " " + self.hint
@@ -605,8 +607,9 @@ class Gemini:
             params["provider"] = {"turns": True, **params.get("provider", {})}
             params.setdefault("patience", 1200 if thinking == "minimal" else 2500)
 
-    def configuration(self, height, tiles=None):
+    def configuration(self, height, tiles=None, missing=()):
         from ..local import configuration
+        from ..unseen import instruction
 
         backend = configuration(height)["delegation"]["responses"]
         tool = {
@@ -628,6 +631,7 @@ class Gemini:
             layout = (
                 f" The video shows {len(tiles)} monitors, numbered from 1, as normalized "
                 f"[left,top,width,height]: {areas}. Ignore black margins."
+                + instruction(missing)
             )
         config = {
             "model": self.model,

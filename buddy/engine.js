@@ -29,7 +29,18 @@ async (params, adapter, speech) => {
   let closing = false, epoch = 0;
 
   // Screen --------------------------------------------------------------
-  const visible = new Set();
+  const visible = new Set(), missing = new Set(params.missing);
+  // A monitor without a picture holds up nothing. It joins with its first frame.
+  stats.missing = [...missing];
+  for (const index of missing) {
+    const [x, y, w, h] = tiles[index];
+    ctx.fillStyle = "#202020";
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "20px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("No picture from this screen yet", x + w / 2, y + h / 2, w);
+  }
   // One rectangle per tile hides Buddy's own window from everything that reads the
   // canvas. What lies under it is kept, because a screen at rest sends no new frame.
   const covers = [...(window.covered || params.mask || [])], under = [];
@@ -52,7 +63,8 @@ async (params, adapter, speech) => {
         frame.close();
         hide(index);
         visible.add(index);
-        if (visible.size === tiles.length) stats.frames++;
+        if (missing.delete(index)) stats.missing = [...missing];
+        if (visible.size + missing.size === tiles.length) stats.frames++;
       },
       error: e => (stats.error = e.message),
     });

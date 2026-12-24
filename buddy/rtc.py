@@ -283,6 +283,9 @@ async def run(
                 data = json.loads(line)
                 if "v" in data:
                     await page.evaluate("d=>window.push(d)", data)
+                elif "missing" in data:
+                    if trace:
+                        trace.event("screens", data)
                 elif "input_event" in data and trace:
                     trace.event("input", data["input_event"], data["at"])
                 elif (
@@ -321,9 +324,12 @@ async def run(
             if local and ready.get("capture") and not ready.get("ready"):
                 if trace:
                     trace.event("capture.failed", ready["capture"])
-                failure = ready["capture"][-1]
+                results = {c["monitor"]: c["result"] for c in ready["capture"]}
+                details = ", ".join(
+                    f"Monitor {n}: {result}" for n, result in sorted(results.items())
+                )
                 raise CaptureError(
-                    f"PipeWire · Monitor {failure['monitor']} · kein Bild nach zwei Versuchen ({failure['result']}). Kein Live-Anruf gestartet."
+                    f"PipeWire · von keinem Bildschirm ein Bild ({details}). Kein Live-Anruf gestartet."
                 )
             if not ready.get("ready"):
                 raise RuntimeError("No desktop stream")
@@ -334,7 +340,9 @@ async def run(
                 from .local import configuration
 
                 configure = provider.configuration if provider else configuration
-                session = configure(ready["height"], ready.get("tiles"))
+                session = configure(
+                    ready["height"], ready.get("tiles"), ready.get("missing", ())
+                )
                 if hasattr(provider, "prepare"):
                     await asyncio.to_thread(provider.prepare)
                     stack.callback(finish)
@@ -352,6 +360,7 @@ async def run(
                     "baseline": baseline,
                     "local": bool(local),
                     "tiles": ready.get("tiles"),
+                    "missing": ready.get("missing", []),
                     "height": ready.get("height", 900),
                     "mask": local.mask(ready) if hasattr(local, "mask") else None,
                     "seconds": local.seconds if local else 60,

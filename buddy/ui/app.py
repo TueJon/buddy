@@ -14,7 +14,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from . import APP_ID, VERSION, WEBSITE, shortcut
 from .i18n import _
-from .buddy import Buddy
+from .buddy import Buddy, unseen
 # All pages load at the start, so an update under a running app never mixes old and new code.
 from .preferences import Preferences, model_dialog
 from .settings import ROOT, Settings
@@ -230,7 +230,12 @@ class Application(Adw.Application):
             return {"kind": kind, "id": notice["id"], "title": "", "text": text, "back": "" if pressed else back}
         if kind == "silent":
             return {"kind": kind, "id": 0, "title": "", "text": _("I can't hear you. Is the microphone on?")}
+        if kind == "missing":
+            # Another set of screens is another notice, also after the last one was closed.
+            number = sum(1 << s["number"] for s in notice["screens"])
+            return {"kind": kind, "id": number, "title": "", "text": unseen(notice["screens"])}
         why = {
+            "unseen": _("One screen has no picture yet. Buddy only acts where it can see."),
             "covered": _("The place lies under this window. Move the window if Buddy needs it."),
             "changed": _("The screen changed in the meantime. Buddy looks again."),
         }.get(notice["why"], _("This input was not allowed."))

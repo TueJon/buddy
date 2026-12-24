@@ -19,7 +19,7 @@ flowchart TB
   engine <-->|sound, pictures, plans| openai
 ```
 
-1. The worker records the screens through Mutter or the desktop portal and packs them into one picture.
+1. The worker records the screens through Mutter or the desktop portal and packs them into one picture. It opens all of them at the same time (`startup.py`). A screen that gives no picture does not hold up the others: it stays dark, the worker refuses input there (`unseen.py`), and it joins as soon as its first picture arrives.
 2. Chrome holds the microphone and streams it to the recognizer. Words arrive while you speak.
 3. Every few words `providers/eager.js` asks the planner for the next step, with the conversation, the inputs so far and the current picture. Up to two requests overlap and the first that acts makes the other one stale.
 4. `engine.js` checks the target against the current picture and the worker sends the input.

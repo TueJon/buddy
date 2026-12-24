@@ -62,6 +62,18 @@ async (params, speech) => {
   };
   const tiles = params.tiles || [[0, 0, canvas.width, canvas.height]];
   const visible = new Set();
+  // A monitor without a picture holds up nothing. It joins with its first frame.
+  const missing = new Set(params.missing);
+  stats.missing = [...missing];
+  for (const index of missing) {
+    const [x, y, w, h] = tiles[index];
+    ctx.fillStyle = "#202020";
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "20px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("No picture from this screen yet", x + w / 2, y + h / 2, w);
+  }
   const decoded = tiles.map(() => 0);
   stats.monitors = tiles.length;
   const decoders = tiles.map((rect, index) => {
@@ -71,7 +83,8 @@ async (params, speech) => {
         frame.close();
         decoded[index]++;
         visible.add(index);
-        if (visible.size === tiles.length) stats.frames++;
+        if (missing.delete(index)) stats.missing = [...missing];
+        if (visible.size + missing.size === tiles.length) stats.frames++;
       },
       error: (e) => (stats.error = e.message),
     });

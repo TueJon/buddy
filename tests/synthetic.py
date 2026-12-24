@@ -53,9 +53,9 @@ class Mock:
             "provider": route["provider"]
         }
 
-    def configuration(self, height, tiles=None):
+    def configuration(self, height, tiles=None, missing=()):
         self.height, self.origin = height, tiles[0][:2]
-        return configuration(height, tiles)
+        return configuration(height, tiles, missing)
 
     def offer(self, sdp, _):
         params = {

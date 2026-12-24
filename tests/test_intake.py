@@ -116,6 +116,39 @@ class Intake(unittest.TestCase):
         states = [r["state"] for r in self.wait(4)]
         self.assertEqual(states, ["dispatched", "blocked", "dispatched", "blocked"])
 
+    def hide_the_left_half(self):
+        left, right = (
+            Tile(0, 720, 900, 0, 0, 720, 900),
+            Tile(1, 720, 900, 720, 0, 720, 900),
+        )
+        self.desktop.tiles, self.desktop.missing = [right], [left]
+
+    def test_no_input_reaches_a_monitor_without_a_picture(self):
+        self.hide_the_left_half()
+        typing = {"steps": [{"kind": "type", "text": "a"}]}
+        self.tell(self.click(20, id=1), {**typing, "id": 2})
+        replies = self.wait(2)
+        self.assertEqual([r["state"] for r in replies], ["blocked"] * 2)
+        self.assertIn("no picture of this monitor", replies[0]["reason"])
+        self.assertIn("Click a visible target first", replies[1]["reason"])
+        self.assertEqual(self.desktop.log, [])
+        # Buddy's own click on a visible monitor aims the keyboard, until the next phrase.
+        self.tell(
+            self.click(900, id=3), {**typing, "id": 4}, {**typing, "id": 5, "turn": 2}
+        )
+        states = [r["state"] for r in self.wait(5)[2:]]
+        self.assertEqual(states, ["dispatched", "dispatched", "blocked"])
+
+    def test_a_monitor_that_joins_is_a_normal_one(self):
+        self.hide_the_left_half()
+        self.tell(self.click(20, id=1))
+        self.wait(1)
+        self.desktop.tiles, self.desktop.missing = Desktop().tiles, []
+        self.tell(
+            self.click(20, id=2), {"steps": [{"kind": "type", "text": "a"}], "id": 3}
+        )
+        self.assertEqual({r["state"] for r in self.wait(3)[1:]}, {"dispatched"})
+
     def test_stop_ends_input(self):
         self.tell("stop", self.click(20, epoch=0, id=1))
         self.thread.join(3)
