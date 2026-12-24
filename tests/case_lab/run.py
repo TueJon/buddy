@@ -464,6 +464,21 @@ def busy():
     return False
 
 
+async def used(plan, tries=20):
+    """How much of the plan is used, in percent. One lost request must not end a run of hours,
+    but without an answer for ten minutes nothing may start."""
+    for n in range(tries):
+        try:
+            share = plan.used()
+            if share is not None:
+                return share
+        except Exception as error:
+            print("the use of the plan cannot be read:", str(error)[:120], flush=True)
+        if n < tries - 1:
+            await asyncio.sleep(30)
+    return None
+
+
 async def main():
     speech, result = {k: json.loads((Path(sys.argv[1]) / f"{k}.json").read_text()) for k in ("low", "minimal")}, Path(sys.argv[2])
     ways = sys.argv[3].split(",")
@@ -477,7 +492,7 @@ async def main():
     jobs.sort(key=lambda j: random.Random(j[0]["id"] * 31).random())
     plan = Codex()
     plan.open()
-    before, start = plan.used(), time.time()
+    before, start = await used(plan), time.time()
     async with async_playwright() as p:
         flags = ["--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--mute-audio"]
         browser = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=flags)
@@ -505,8 +520,9 @@ async def main():
             while queue:
                 while time.time() - LIMITED[0] < 60:
                     await asyncio.sleep(2)
-                if (plan.used() or 0) >= 80:
-                    print("stopped, the plan is at 80 %", flush=True)
+                share = await used(plan)
+                if share is None or share >= 80:
+                    print("stopped, the plan is at 80 %" if share else "stopped, the use of the plan is unknown", flush=True)
                     break
                 quiet = 0
                 while quiet < 6:
@@ -539,7 +555,7 @@ async def main():
         await asyncio.gather(*(work() for _ in range(int(sys.argv[5]) if len(sys.argv) > 5 else 3)))
         await browser.close()
     try:
-        print(f"{len(jobs)} runs, {time.time() - start:.0f} s, plan {before} -> {plan.used()} %")
+        print(f"{len(jobs)} runs, {time.time() - start:.0f} s, plan {before} -> {await used(plan, 1)} %")
     finally:
         plan.close()
 
