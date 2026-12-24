@@ -25,7 +25,7 @@ const speech = eval(fs.readFileSync('buddy/speech.js', 'utf8'));
 
 (async () => {
   const start = eval(fs.readFileSync('buddy/call.js', 'utf8'));
-  await start({local:true, batches:0, tiles:[[0, 0, 720, 900], [720, 0, 720, 900]], missing:[0]}, speech);
+  await start({local:true, batches:0, tiles:[[0, 0, 720, 450], [720, 0, 720, 450], [0, 450, 720, 450], [720, 450, 720, 450]], missing:[0]}, speech);
   const tell = m => channel.onmessage({data:JSON.stringify(m)});
   const picture = index => window.push({index, key:true, ts:0, v:''});
   const respond = () => tell({delegation_id:'job', event:{type:'response.created'}});
@@ -36,13 +36,16 @@ const speech = eval(fs.readFileSync('buddy/speech.js', 'utf8'));
     const {output} = channel.sent.map(m => m.item).find(i => i?.call_id === call_id);
     return JSON.parse(output);
   }
-  picture(1);
+  for (const index of [1, 2, 3]) picture(index);
   stats.bytes = 1;
   await tell({type:'session.input_transcript.delta', delta:'open it'});
   await tell({type:'session.delegation.created', delegation:{id:'job'}});
   respond();
-  for (const step of ['click 100 100', 'scroll 100 100 3', 'drag 900 100 100 100'])
+  for (const step of ['click 100 100', 'scroll 100 100 3', 'drag 900 100 100 100', 'drag 800 50 100 500'])
     assert.match((await act(step)).reason, /no picture of that monitor yet/, step);
+  // The worker would read these as numbers too.
+  for (const step of ['scroll +100 100 3', 'click 1_00 100', 'click  +100 100'])
+    assert.match((await act(step)).reason, /unsupported input/i, step);
   assert.equal((await act('scroll 900 100 3')).state, 'dispatched');
   // The model started on a picture that still showed the monitor dark and takes a while.
   respond();

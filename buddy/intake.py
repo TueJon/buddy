@@ -17,7 +17,7 @@ import time
 
 from .monitors import check_targets
 from .unseen import Unseen, check_keyboard
-from .visual import perform, repeated, validate
+from .visual import PAUSE, perform, repeated, validate
 
 # While a monitor has no picture, a click aims the keyboard for this many seconds after
 # the last input. Then the user may have turned to a window that Buddy does not see.
@@ -102,7 +102,10 @@ def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
             steps = validate(batch)
             missing = getattr(desktop, "missing", ())
             check_targets(desktop.tiles, steps, missing)
-            after = missing and check_keyboard(steps, time.monotonic() < aimed)
+            # Waits at the start of the batch let time pass before its first key.
+            pauses = next((i for i, s in enumerate(steps) if s["kind"] != "wait"), 0)
+            typing = time.monotonic() + pauses * PAUSE
+            after = missing and check_keyboard(steps, typing < aimed)
             if previous and repeated(previous, batch):
                 emit(state="blocked", reason="repeated input", **ref)
                 continue

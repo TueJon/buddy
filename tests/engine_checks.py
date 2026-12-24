@@ -326,6 +326,7 @@ class EngineChecks(unittest.IsolatedAsyncioTestCase):
           renew();
           silent.clear();
           while (stats.missing.length) await sleep(20);
+          await sleep(200);
           // These were decided on a picture that still showed the monitor dark.
           const soon = await states("b", "scroll 100 120 3", "scroll 900 120 3");
           await sleep(2000);
@@ -354,6 +355,78 @@ class EngineChecks(unittest.IsolatedAsyncioTestCase):
                 "scroll 100 140 3",
             ],
         )
+
+    # Four monitors, the one at the top right is late.
+    GRID = [
+        [0, 0, 720, 450],
+        [720, 0, 720, 450],
+        [0, 450, 720, 450],
+        [720, 450, 720, 450],
+    ]
+    JOIN = "renew(); silent.clear(); while (stats.missing.length) await sleep(5);"
+
+    async def test_a_drag_may_not_cross_a_monitor_without_a_picture(self):
+        reasons, done = await self.play(
+            """async () => {
+          const out = [];
+          for (const [i, step] of ["drag 400 50 1200 500", "drag 400 800 1200 500"].entries())
+            out.push(await ask("c" + i, step));
+          return [out.map(r => r.reason || r.state), done.map(b => b.steps[0])];
+        }""",
+            grid=None,
+            tiles=self.GRID,
+            missing=[1],
+        )
+        self.assertIn("no picture of that monitor yet", reasons[0])
+        self.assertEqual((reasons[1], done), ("sent", ["drag 400 800 1200 500"]))
+
+    async def test_a_response_knows_a_late_monitor_only_from_its_own_picture(self):
+        states = await self.play(
+            """async () => {
+          const act = async (response, step) => {
+            const id = response + step;
+            emit("call", {id, name:"input", args:{steps:[step], scope:"application"}, response});
+            while (!results[id]) await sleep(5);
+            return results[id].reason || results[id].state;
+          };
+          emit("begin", {response:"old", picture:true});
+          await sleep(20);
+          %s
+          await sleep(20);
+          emit("begin", {response:"new", picture:true});
+          emit("begin", {response:"stream"});
+          return [await act("new", "click 900 100"), await act("stream", "click 900 200"), await act("old", "click 900 300")];
+        }"""
+            % self.JOIN,
+            grid=None,
+            boundaries=True,
+            tiles=self.GRID,
+            missing=[1],
+        )
+        # A snapshot is exact. What a video stream has shown is only known after a while.
+        self.assertEqual(states[0], "sent")
+        for reason in states[1:]:
+            self.assertIn("no picture of that monitor when you chose", reason)
+
+    async def test_an_answer_of_unknown_age_is_refused_once_on_a_late_monitor(self):
+        states = await self.play(
+            """async () => {
+          %s
+          await sleep(2000);
+          const out = [];
+          for (const [i, step] of ["click 100 100", "click 900 100", "click 900 100"].entries()) {
+            out.push(await ask("c" + i, step));
+            await sleep(300);
+          }
+          return out.map(r => r.reason || r.state);
+        }"""
+            % self.JOIN,
+            grid=None,
+            tiles=self.GRID,
+            missing=[1],
+        )
+        self.assertEqual((states[0], states[2]), ("sent", "sent"))
+        self.assertIn("no picture of that monitor when you chose", states[1])
 
     async def test_only_the_first_refused_repetition_sends_a_picture(self):
         first, second, sent, blocked = await self.play(

@@ -74,6 +74,7 @@ PLAIN = {
     ]
     for i, c in enumerate(row)
 }
+PAUSE = 0.38  # Seconds of one wait step.
 SHIFT = dict(zip('!@#$%^&*()_+{}:"<>?', "1234567890-=[];',./", strict=True))
 TOOL = {
     "type": "function",
@@ -246,7 +247,7 @@ def perform(batch, send, cancel, *, keymap=None):
         guard()
         kind = s["kind"]
         if kind == "wait":
-            cancel.wait(0.38)
+            cancel.wait(PAUSE)
         elif kind == "key":
             name = s["text"].lower()
             if name in SHORTCUTS:

@@ -268,12 +268,16 @@ async (params, speech) => {
   // The delegated model must have seen the monitor before it chose a target there.
   const begun = new Map();
   function unseenGuard(steps, since) {
-    if (!Array.isArray(steps)) return null;
+    if (!Array.isArray(steps) || !params.missing?.length) return null;
     for (const step of steps) {
-      const match = /^(?:click|double|drag|rightclick|scroll)\s+(\d+)\s+(\d+)(?:\s+(\d+)\s+(\d+))?/.exec(step);
-      if (!match) continue;
-      const [x, y, x2, y2] = match.slice(1).map(Number);
-      for (const [px, py] of [[x, y], [x2, y2]]) {
+      if (typeof step !== "string" || !/^\s*(?:click|double|drag|rightclick|scroll)(?!\p{L})/iu.test(step)) continue;
+      // The worker reads more spellings of a number than this check does.
+      const match = /^(?:(?:click|double|rightclick)((?: \d+){2})|scroll((?: \d+){2}) -?\d+|drag((?: \d+){4}))$/.exec(step.trim().replace(/\s+/g, " "));
+      if (!match) return "Unsupported input or coordinates.";
+      const [x, y, x2 = x, y2 = y] = (match[1] || match[2] || match[3]).trim().split(" ").map(Number);
+      // It moves a drag in twelve steps, and each of them reaches what lies there.
+      for (let i = 0; i <= 12; i++) {
+        const px = x + (x2 - x) * i / 12, py = y + (y2 - y) * i / 12;
         const index = tiles.findIndex(([l,t,w,h])=>px>=l && px<l+w && py>=t && py<t+h);
         if (missing.has(index)) return "There is no picture of that monitor yet. Act only on monitors that show one.";
         if (joined[index] > since - 1500) return "There was no picture of that monitor when you chose the target. Look at it now, then decide again.";

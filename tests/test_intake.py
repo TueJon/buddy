@@ -159,6 +159,22 @@ class Intake(unittest.TestCase):
             states = [r["state"] for r in self.wait(6)]
         self.assertEqual(states, ["dispatched"] * 5 + ["blocked"])
 
+    def test_waits_before_typing_count_as_time_too(self):
+        self.hide_the_left_half()
+
+        def typing(text, waits):
+            return [{"kind": "wait"}] * waits + [{"kind": "type", "text": text}]
+
+        with patch("buddy.intake.AIMED", 1):
+            self.tell(
+                self.click(900, id=1),
+                {"steps": typing("a", 1), "id": 2},
+                {"steps": typing("b", 4), "id": 3},
+            )
+            replies = self.wait(3)
+        self.assertEqual([r["state"] for r in replies[:2]], ["dispatched"] * 2)
+        self.assertIn("Click a visible target first", replies[2].get("reason", ""))
+
     def test_a_monitor_that_joins_is_a_normal_one(self):
         self.hide_the_left_half()
         self.tell(self.click(20, id=1))

@@ -1,7 +1,8 @@
 // Provider-neutral live host. An adapter only translates one provider's transport.
 //
 // adapter(config, media, emit) returns
-//   boundaries  true when `begin` marks every model response start
+//   boundaries  true when `begin` marks every model response start. Its `picture` says that
+//               the response gets a snapshot taken at that very moment
 //   grid        coordinate grid of the model, null for video pixels
 //   pace        milliseconds between transmitted frames, null for damage driven
 //   open(), close(), result(call, payload, image), cancel(calls)
@@ -31,6 +32,7 @@ async (params, adapter, speech) => {
   // Screen --------------------------------------------------------------
   const visible = new Set(), missing = new Set(params.missing);
   // A monitor without a picture holds up nothing. It joins with its first frame.
+  const joined = tiles.map((_, i) => missing.has(i) ? Infinity : -Infinity);
   stats.missing = [...missing];
   for (const index of missing) {
     const [x, y, w, h] = tiles[index];
@@ -63,7 +65,10 @@ async (params, adapter, speech) => {
         frame.close();
         hide(index);
         visible.add(index);
-        if (missing.delete(index)) stats.missing = [...missing];
+        if (missing.delete(index)) {
+          stats.missing = [...missing];
+          joined[index] = now();
+        }
         if (visible.size + missing.size === tiles.length) stats.frames++;
       },
       error: e => (stats.error = e.message),
@@ -177,12 +182,20 @@ async (params, adapter, speech) => {
 
   // A monitor that only just joined was still dark when the model chose its target.
   const horizon = () => params.horizon ?? Math.max(1500, 2.2 * (adapter.pace || 0));
-  function unseen(x, y, seen) {
+  // Without response boundaries nobody knows how old an answer is. Only one that comes
+  // after a refusal is provably newer, so the first input on a late monitor is refused.
+  const reminded = [...pictured];
+  function unseen(c, response, x, y) {
     const index = tiles.findIndex(([l, t, w, h]) => x >= l && x < l+w && y >= t && y < t+h);
     if (missing.has(index)) return "There is no picture of that monitor yet. Act only on monitors that show one.";
-    if (pictured[index] > seen - horizon()) return "There was no picture of that monitor when you chose the target. Look at it now, then decide again.";
-    return null;
+    const early = response?.picture ? joined[index] > response.at
+      : pictured[index] > (response?.at || c.at) - horizon() || (!adapter.boundaries && c.at < reminded[index]);
+    if (!early) return null;
+    if (pictured[index] < Infinity && reminded[index] === Infinity) reminded[index] = now() + (params.quiet ?? 250);
+    return "There was no picture of that monitor when you chose the target. Look at it now, then decide again.";
   }
+  // The worker moves a drag in twelve steps, and each of them reaches what lies there.
+  const path = (x, y, x2 = x, y2 = y) => Array.from({length:13}, (_, i) => [x + (x2 - x) * i / 12, y + (y2 - y) * i / 12]);
 
   // Which response saw which frames. Calls without a response use their arrival.
   const responses = new Map();
@@ -307,11 +320,11 @@ async (params, adapter, speech) => {
     if (stop) cease("voice");
     return !closing;
   }
-  function begin(id, parent) {
+  function begin({response:id, parent, picture}) {
     if (responses.has(id)) return;
     // Later responses of a delegated job still carry its original request.
     const origin = parent === undefined ? null : responses.get(parent);
-    responses.set(id, {epoch:origin ? origin.epoch : settled() ? epoch : -1, at:now()});
+    responses.set(id, {epoch:origin ? origin.epoch : settled() ? epoch : -1, at:now(), picture});
   }
   // A refusal delivered after the whole correction makes the next call provably newer.
   const held = [];
@@ -463,11 +476,13 @@ async (params, adapter, speech) => {
     let steps = c.args.steps.map(project);
     if (c.args.scope !== "system" && steps.some(s => /^key (volumeup|volumedown|mute)$/i.test(s)))
       return {reason:"System audio keys affect every app. Find the control inside the requested app."};
-    const seen = (adapter.boundaries && responses.get(c.response)?.at) || c.at;
-    const places = steps.filter(s => POINTER.test(s)).map(s => [s, ...s.split(" ").slice(1).map(Number)]);
-    for (const [step, x, y, x2, y2] of places) {
-      const reason = unseen(x, y, seen) || (step.startsWith("drag") && unseen(x2, y2, seen));
-      if (reason) return {reason};
+    const response = adapter.boundaries ? responses.get(c.response) : null, seen = response?.at || c.at;
+    for (const step of steps.filter(s => POINTER.test(s))) {
+      const places = step.split(" ").slice(1).map(Number);
+      for (const [x, y] of path(...places.slice(0, step.startsWith("drag") ? 4 : 2))) {
+        const reason = unseen(c, response, x, y);
+        if (reason) return {reason};
+      }
     }
     let pointed = false, dismissed = false;
     for (const [i, step] of steps.entries()) {
@@ -703,7 +718,7 @@ async (params, adapter, speech) => {
       stats.spoken += data.text;
       // Recorded for scoring. An independent observer decides whether it was true.
       if (speech.claims(stats.spoken) > before) stats.claims.push({at:now(), actions:stats.actions, text:stats.spoken.slice(-120)});
-    } else if (type === "begin") begin(data.response, data.parent);
+    } else if (type === "begin") begin(data);
     else if (type === "call") call(data);
     else if (type === "idle") looks.idle = true;
     else if (type === "halt") {

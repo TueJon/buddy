@@ -115,7 +115,7 @@
     startedAt = at;
     if (!speaking) rested = true;
     const response = "plan" + number;
-    emit("begin", {response});
+    emit("begin", {response, picture:true});
     let answer;
     try {
       answer = await media.plan({id:response, story:story.map(({kind, text}) => [kind, text]), speaking, draft, image:media.snapshot(400000)});
