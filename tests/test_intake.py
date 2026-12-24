@@ -139,6 +139,26 @@ class Intake(unittest.TestCase):
         states = [r["state"] for r in self.wait(5)[2:]]
         self.assertEqual(states, ["dispatched", "dispatched", "blocked"])
 
+    def test_a_click_aims_the_keyboard_only_for_a_while(self):
+        self.hide_the_left_half()
+        typing = {"steps": [{"kind": "type", "text": "a"}]}
+        pause = {"steps": [{"kind": "wait"}]}
+        with patch("buddy.intake.AIMED", 0.4):
+            self.tell(self.click(900, id=1), {**typing, "id": 2})
+            self.wait(2)
+            # Every input extends the time, a mere wait does not.
+            for count in (3, 4):
+                time.sleep(0.25)
+                self.tell({**typing, "steps": typing["steps"] * count, "id": count})
+                self.wait(count)
+            time.sleep(0.25)
+            self.tell({**pause, "id": 5})
+            self.wait(5)
+            time.sleep(0.25)
+            self.tell({**typing, "id": 6})
+            states = [r["state"] for r in self.wait(6)]
+        self.assertEqual(states, ["dispatched"] * 5 + ["blocked"])
+
     def test_a_monitor_that_joins_is_a_normal_one(self):
         self.hide_the_left_half()
         self.tell(self.click(20, id=1))

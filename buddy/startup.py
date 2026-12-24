@@ -84,15 +84,19 @@ class Opening:
         """The monitors to start with. Empty when none of them gives a picture."""
         found = {}
         end = time.monotonic() + limit
-        while len(found) < len(self.tiles) and time.monotonic() < end:
-            if self.closed.is_set():
-                raise RuntimeError("Desktop closed during capture startup")
+        while (
+            len(found) < len(self.tiles)
+            and time.monotonic() < end
+            and not self.closed.is_set()
+        ):
             if item := self.next(min(0.1, end - time.monotonic())):
                 if not found:
                     end = min(end, time.monotonic() + settle)
                 found[item[0]] = item[1:]
             elif not found and min(self.failures) >= 3:
                 break  # Every monitor reports errors, so there is nothing to wait for.
+        if self.closed.is_set():
+            raise RuntimeError("Desktop closed during capture startup")
         return found
 
     def close(self):
@@ -129,7 +133,8 @@ def share(desktop, opening, emit, show, *, settle=SETTLE, limit=LIMIT, **about):
 
     def join():
         while len(found) < len(every) and not desktop.closed.is_set():
-            if item := opening.next(0.2):
+            item = opening.next(0.2)
+            if item and not desktop.closed.is_set():
                 found[item[0]] = item[1:]
                 show(*item)
                 emit(missing=sort(), capture=list(opening.log))

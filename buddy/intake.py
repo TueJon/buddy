@@ -19,6 +19,10 @@ from .monitors import check_targets
 from .unseen import Unseen, check_keyboard
 from .visual import perform, repeated, validate
 
+# While a monitor has no picture, a click aims the keyboard for this many seconds after
+# the last input. Then the user may have turned to a window that Buddy does not see.
+AIMED = 5
+
 
 class Fence:
     """The oldest generation still allowed to act, with a token for each epoch."""
@@ -55,7 +59,7 @@ class Fence:
 def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
     """Serialize input for ``desktop`` while the reader thread stays responsive."""
     previous = last_token = last_turn = None
-    aimed = False  # Whether the keyboard went to a visible window, see check_keyboard.
+    aimed = 0  # Until when the keyboard is on a visible window, see check_keyboard.
     count = 0
     cancel = desktop.closed
     incoming = queue.Queue()
@@ -93,12 +97,12 @@ def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
         if token is not last_token or turn != last_turn:
             # A correction or a new phrase ("louder") may need the same gesture again.
             previous, last_token, last_turn = None, token, turn
-            aimed = False
+            aimed = 0
         try:
             steps = validate(batch)
             missing = getattr(desktop, "missing", ())
             check_targets(desktop.tiles, steps, missing)
-            after = check_keyboard(steps, aimed) if missing else False
+            after = missing and check_keyboard(steps, time.monotonic() < aimed)
             if previous and repeated(previous, batch):
                 emit(state="blocked", reason="repeated input", **ref)
                 continue
@@ -113,11 +117,13 @@ def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
                     raise PermissionError
                 desktop.send(method, pattern, args, interrupted=token)
 
-            aimed = False  # Until every step has run.
+            before, aimed = aimed, 0  # Until every step has run.
             n = perform(batch, send, token, keymap=table)
-            aimed = after
             if any(step["kind"] != "wait" for step in steps):
                 previous = batch
+                aimed = time.monotonic() + AIMED if after else 0
+            else:
+                aimed = before
             emit(
                 state="dispatched",
                 steps=n,

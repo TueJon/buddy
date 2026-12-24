@@ -138,6 +138,36 @@ class Startup(unittest.TestCase):
         opening.close()
         self.assertFalse(any(t.is_alive() for t in opening.threads))
 
+    def test_a_desktop_closed_with_the_last_picture_does_not_start(self):
+        desktop = Desktop(1)
+        opening = Opening(desktop.tiles, lambda *_: Fake(0, []), desktop.closed)
+        self.addCleanup(opening.close)
+        arrives = opening.next
+
+        def closing(seconds):
+            item = arrives(1)
+            desktop.closed.set()
+            return item
+
+        opening.next = closing
+        with self.assertRaises(RuntimeError):
+            share(desktop, opening, self.fail, self.fail)
+
+    def test_nothing_joins_a_closed_desktop(self):
+        desktop = self.begin([[0], [None, None, None]], settle=0.05)
+        lines, arrives = len(self.lines), self.opening.next
+
+        def closing(seconds):
+            desktop.closed.set()
+            return 1, None, "picture"
+
+        self.opening.next = closing
+        self.until(desktop.closed.is_set)
+        self.opening.next = arrives
+        time.sleep(0.05)
+        self.assertEqual((len(self.lines), self.shown), (lines, [0]))
+        self.assertEqual(desktop.missing, [TILES[1]])
+
 
 if __name__ == "__main__":
     unittest.main()

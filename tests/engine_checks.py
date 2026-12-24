@@ -304,7 +304,7 @@ class EngineChecks(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((third, count), ("sent", 1))
 
     async def test_a_monitor_without_a_picture_stays_dark_until_it_joins(self):
-        before, dark, after, bright, state = await self.play(
+        before, dark, after, bright, refused, soon, later, done = await self.play(
             """async () => {
           const pixel = async id => {
             const bitmap = await createImageBitmap(await (await fetch(images[id])).blob());
@@ -313,26 +313,47 @@ class EngineChecks(unittest.IsolatedAsyncioTestCase):
             const at = x => [...flat.getImageData(bitmap.width * x, bitmap.height * 0.1, 1, 1).data];
             return [at(0.05), at(0.95)];
           };
+          // The worker of this test takes everything, so every refusal is the engine's own.
+          const states = async (name, ...steps) => {
+            const out = [];
+            for (const [i, step] of steps.entries()) out.push(await ask(name + i, step));
+            return out.map(r => r.reason || r.state);
+          };
           const before = [...stats.missing];
-          answer = {state:"blocked", reason:"no picture of this monitor yet"};
-          await ask("c1", "click 100 100");
-          const dark = await pixel("c1"), state = results.c1.state;
+          const refused = await states("a", "click 100 100", "scroll 100 100 3", "drag 900 100 100 100", "scroll 900 100 3");
+          const dark = await pixel("a0");
           // A decoder needs a key frame first, as the capture sends one to a late monitor.
           renew();
           silent.clear();
           while (stats.missing.length) await sleep(20);
-          await sleep(300);
-          await ask("c2", "click 100 100");
-          return [before, dark, [...stats.missing], await pixel("c2"), state];
+          // These were decided on a picture that still showed the monitor dark.
+          const soon = await states("b", "scroll 100 120 3", "scroll 900 120 3");
+          await sleep(2000);
+          const later = await states("c", "click 100 100", "scroll 100 140 3");
+          return [before, dark, [...stats.missing], await pixel("c0"), refused, soon, later, done.map(b => b.steps[0])];
         }""",
+            grid=None,
             turns=True,
             tiles=[[0, 0, 720, 900], [720, 0, 720, 900]],
             missing=[0],
         )
-        self.assertEqual((before, after, state), ([0], [], "blocked"))
+        self.assertEqual((before, after), ([0], []))
         self.assertTrue(all(v < 60 for v in dark[0][:3]), dark)
         for pixel in (dark[1], *bright):
             self.assertTrue(all(v > 200 for v in pixel[:3]), (dark, bright))
+        for reason in refused[:3]:
+            self.assertIn("no picture of that monitor yet", reason)
+        self.assertIn("no picture of that monitor when you chose", soon[0])
+        self.assertEqual((refused[3], soon[1], later), ("sent", "sent", ["sent"] * 2))
+        self.assertEqual(
+            done,
+            [
+                "scroll 900 100 3",
+                "scroll 900 120 3",
+                "click 100 100",
+                "scroll 100 140 3",
+            ],
+        )
 
     async def test_only_the_first_refused_repetition_sends_a_picture(self):
         first, second, sent, blocked = await self.play(

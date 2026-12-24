@@ -90,7 +90,7 @@ class Desktop:
         self.video_height = max(t.y + t.h for t in self.tiles)
 
     def source(self, tile):
-        return f"pipewiresrc path={tile.node} always-copy=true"
+        return f"pipewiresrc name=screen path={tile.node} always-copy=true"
 
     def send(self, method, pattern, args, *, interrupted=None):
         if method == "NotifyPointerMotionRelative":

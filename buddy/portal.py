@@ -126,7 +126,10 @@ class Portal:
         self.video_height = max(t.y + t.h for t in self.tiles)
 
     def source(self, tile):
-        return f"pipewiresrc fd={self.remote_fd()} path={tile.node} always-copy=true"
+        return (
+            f"pipewiresrc name=screen fd={self.remote_fd()} "
+            f"path={tile.node} always-copy=true"
+        )
 
     def remote_fd(self):
         response, fds = self.bus.call_with_unix_fd_list_sync(
@@ -180,6 +183,9 @@ class View:
         self.attempt = attempt
         self.pipe = pipeline(source, tile.h, tile.w)
         self.sink = self.pipe.get_by_name("frames")
+        # The element works on a copy of the portal's descriptor and leaves this one open.
+        source = self.pipe.get_by_name("screen")
+        self.fd = source.get_property("fd") if source else -1
 
     def trouble(self):
         """Why the pipeline ended, or an empty text."""
@@ -196,7 +202,8 @@ class View:
             # Let the stream settle before it is switched on. The compositor draws the whole
             # screen once at that moment, and a still screen gives no second chance.
             self.pipe.set_state(Gst.State.PAUSED)
-            closed.wait(0.3)
+            if closed.wait(0.3):
+                return None, "closed"
         if self.pipe.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
             return None, self.trouble() or "startup failed"
         while not closed.is_set():
@@ -211,6 +218,9 @@ class View:
 
     def close(self):
         self.pipe.set_state(Gst.State.NULL)
+        fd, self.fd = self.fd, -1
+        if fd >= 0:
+            os.close(fd)
 
 
 def main():

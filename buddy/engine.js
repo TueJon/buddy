@@ -92,7 +92,10 @@ async (params, adapter, speech) => {
   }
   // Dense host views carry the motion. `sent` marks what the provider received.
   const views = [];
+  // When the model was first sent a picture of each monitor.
+  const pictured = tiles.map((_, i) => missing.has(i) ? Infinity : -Infinity);
   function remember(sent) {
+    if (sent) for (const i of tiles.keys()) if (!missing.has(i)) pictured[i] = Math.min(pictured[i], now());
     views.push(Object.assign(scene(), {sent}));
     while (views.length > (params.views ?? 40)) views.shift();
   }
@@ -172,6 +175,15 @@ async (params, adapter, speech) => {
     return {x:end.x, y:end.y, vx, vy};
   }
 
+  // A monitor that only just joined was still dark when the model chose its target.
+  const horizon = () => params.horizon ?? Math.max(1500, 2.2 * (adapter.pace || 0));
+  function unseen(x, y, seen) {
+    const index = tiles.findIndex(([l, t, w, h]) => x >= l && x < l+w && y >= t && y < t+h);
+    if (missing.has(index)) return "There is no picture of that monitor yet. Act only on monitors that show one.";
+    if (pictured[index] > seen - horizon()) return "There was no picture of that monitor when you chose the target. Look at it now, then decide again.";
+    return null;
+  }
+
   // Which response saw which frames. Calls without a response use their arrival.
   const responses = new Map();
   let doubted = null;
@@ -189,7 +201,7 @@ async (params, adapter, speech) => {
     const own = stats.acted || 0;
     const informed = !adapter.look || received.some(v =>
       v.at >= own + (params.effect ?? 400) && v.at <= seen - (params.quick ?? 800));
-    const oldest = Math.max(seen - (params.horizon ?? Math.max(1500, 2.2 * (adapter.pace || 0))), informed ? own : 0);
+    const oldest = Math.max(seen - horizon(), informed ? own : 0);
     const candidates = received.filter((v, i) => i === 0 || v.at >= oldest);
     const current = scene();
     const differs = v => distance(v.pixels, x, y, current.pixels, x, y, Infinity) / AREA > 7;
@@ -451,6 +463,12 @@ async (params, adapter, speech) => {
     let steps = c.args.steps.map(project);
     if (c.args.scope !== "system" && steps.some(s => /^key (volumeup|volumedown|mute)$/i.test(s)))
       return {reason:"System audio keys affect every app. Find the control inside the requested app."};
+    const seen = (adapter.boundaries && responses.get(c.response)?.at) || c.at;
+    const places = steps.filter(s => POINTER.test(s)).map(s => [s, ...s.split(" ").slice(1).map(Number)]);
+    for (const [step, x, y, x2, y2] of places) {
+      const reason = unseen(x, y, seen) || (step.startsWith("drag") && unseen(x2, y2, seen));
+      if (reason) return {reason};
+    }
     let pointed = false, dismissed = false;
     for (const [i, step] of steps.entries()) {
       if (/^key escape$/i.test(step)) dismissed = true;
@@ -459,7 +477,6 @@ async (params, adapter, speech) => {
       pointed = true;
       // Only a target the model already saw can be compared with its view.
       if (steps.slice(0, i).some(s => s !== "wait")) continue;
-      const seen = (adapter.boundaries && responses.get(c.response)?.at) || c.at;
       const before = now(), aimed = aim(step, seen);
       stats.aiming = Math.max(stats.aiming || 0, now() - before);
       c.why = aimed.why;
