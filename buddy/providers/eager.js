@@ -142,6 +142,8 @@
       return;
     }
     if (!answer.steps?.length) return;
+    // Models also name a key without the word key. The rules below must see it as one.
+    answer.steps = answer.steps.map(s => /^\s*(?!(?:wait|rewrite)\s*$)\S+\s*$/u.test(s) ? "key " + s.trim() : s);
     if (answer.steps.some(s => DELETES.test(s))) answer.effect = "deletes";
     if (answer.effect === "reaches_people" || answer.effect === "deletes") {
       if (!current) { again = true; return; }

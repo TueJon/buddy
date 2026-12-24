@@ -157,6 +157,8 @@ class Events(unittest.TestCase):
             ("No desktop authorization", "RuntimeError", "refused"),
             ("PipeWire · Monitor 2 · kein Bild", "CaptureError", "screens"),
             ("Codex does not answer", "TimeoutError", "codex"),
+            ("planner: Codex does not answer: last status: 429 Too Many Requests", "", "crowded"),
+            ("planner: Codex does not answer: stream disconnected: Network unreachable (os error 101)", "", "network"),
             ("", "TimeoutError", "network"),
             ("something else", "ValueError", "unknown"),
         ):

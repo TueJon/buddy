@@ -40,6 +40,7 @@ ERRORS = {
     "refused": (_("Access was not granted"), _("Buddy needs the screen, the pointer and the keyboard to help you.")),
     "browser": (_("A browser component is missing"), _("Install Google Chrome. Buddy uses it invisibly for sound and picture.")),
     "codex": (_("The ChatGPT plan does not answer"), _("Sign in with “codex login”, or choose the OpenAI API in Preferences.")),
+    "crowded": (_("ChatGPT takes no more requests right now"), _("Wait a minute and start again. Other programs that use your plan count too.")),
     "network": (_("No connection to OpenAI"), _("Check your internet connection and try again.")),
     "busy": (_("A session is already running"), _("Stop it first, perhaps in a terminal.")),
     "keyboard": (_("More than one keyboard layout is set"), _("Keep a single layout in the GNOME settings, so that typed text comes out right.")),
