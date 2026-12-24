@@ -15,7 +15,7 @@
   const story = [];
   const PAUSE = config.pause ?? 700, GAP = config.gap ?? 450, CHAIN = config.chain ?? 12;
   const HUSH = config.hush ?? 350, LANES = config.lanes ?? 2, OUTAGE = config.outage ?? 20000;
-  let serial = 0, version = 0, planned = 0, spokeAt = -Infinity, startedAt = -Infinity;
+  let serial = 0, version = 0, planned = 0, spokeAt = -Infinity, began = -Infinity, startedAt = -Infinity;
   let rested = true, chain = 0, delegation = null, closed = false;
   // What Buddy typed since the caret was last placed. Null when an interruption left it unclear.
   let draft = "";
@@ -32,8 +32,12 @@
   }
   // Filler and punctuation tell the planner nothing new.
   const EMPTY = /^(?:ä+h*m*|öh+m*|h*m+h*m*|uh+m*)?$/u;
-  function heard(text) {
-    if (now() - spokeAt > PAUSE && story.at(-1)?.kind === "user") text = " " + text;
+  function heard(text, typed = false) {
+    if (now() - spokeAt > PAUSE) {
+      began = now();
+      if (story.at(-1)?.kind === "user") text = " " + text;
+    }
+    answered(text, typed ? now() : began, typed);
     media.trace?.event("heard", {text});
     note("user", text);
     words += text;
@@ -41,7 +45,7 @@
     rested = false;
     if (EMPTY.test(plainly(text))) return;
     version++;
-    chain = 0;
+    chain = unread = 0;
     sent.clear();
   }
   // Typed text is limited per step and to characters the keyboard has.
@@ -75,9 +79,11 @@
   // went into the launcher, an address bar or a search.
   let words = "", place = "";
   const SUBMIT = /(?:^| )(?:enter|return|eingabetaste|submit|confirm|search|such\p{L}*|(?:ab)?(?:ge)?schick\p{L}*|abzuschicken|(?:ab)?send\p{L}*|bestätig\p{L}*)(?= |$)/u;
-  const SENDS = /^key (?:(?:ctrl|control|strg|alt|super|win|meta)\+)*(?:enter|return)$/iu;
+  const SENDS = /^key (?!shift\+\w+$)(?:\w+\+)*(?:enter|return)$/iu;
   // Pressing Delete always counts as deleting, whatever the model calls it.
   const DELETES = /^key (?:\w+\+)*(?:delete|del|entf)$/iu;
+  // A new line almost everywhere, but a terminal runs the command.
+  const RUNS = /^key (?:shift\+(?:enter|return)|ctrl\+[jm])$/iu;
   function submits(steps) {
     let text = draft, spot = place;
     for (const step of steps) {
@@ -97,6 +103,132 @@
     if (step === "key backspace") return text && text.slice(0, -1);
     return "";
   }
+  // What a step does to others is judged here, because the planner does not flag every such
+  // step. It only says what stands on the control. A command on a short label is held at once.
+  // Whatever stays in doubt is looked at by a second model that does not know the plan.
+  const HARM = {
+    deletes:"lösch(?:e|en|t)?|delete|verw[ei]rfen?|discard|erase|wipe|wegwerfen|uninstall|deinstallieren?|papierkorb leeren|empty (?:the )?(?:trash|bin)|in den papierkorb(?: \\p{L}+)?|(?:move )?to (?:the )?(?:trash|bin)|nicht speichern|ohne speichern|don t save|überschreiben?|overwrite",
+    buys:"kaufe?n?|buy|purchase|bestelle?n?|place order|order now|complete order|bezahl(?:e|en)?|pay|jetzt buchen|book now",
+    approves:"approve|genehmig(?:e|en|t)?|freigeben|freigabe erteilen|merge(?! requests?(?: |$))|unterschreiben?|unterzeichnen?|kündig(?:e|en)?",
+    reaches_people:"send|(?:ab|ver|los)?senden?|(?:ab|ver|los)?schick(?:e|en|t)?|abzu(?:schicken|senden)|submit|einreichen?|publish|veröffentlichen?|tweet|anrufen|(?:create|open) (?:pull|merge) request",
+  };
+  const UNSURE = "ok|okay|ja|yes|weiter|continue|proceed|fortfahren|fertig|done|finish|abschließen|bestätigen?|confirm|akzeptieren|accept|annehmen|zustimmen|agree|ablehnen|reject|decline|deny|verweigern|erlauben|allow|zulassen|anwenden|apply|bewerben|ausführen|run|reset|zurücksetzen|leeren|clear|ersetzen|replace|archivieren|archive|entfernen?|remove|cancel \\p{L}+|\\p{L}+ stornieren|stornieren|zahlen|buchen|book|order|spenden|donate|subscribe|abonnieren|upgrade|checkout|zur kasse|sign|release|deploy|call|post|posten|share|teilen|reply|antworten|forward|weiterleiten|comment|kommentieren|invite|einladen|übermitteln|upload|hochladen";
+  const SYMBOL = "papierflieger|paper ?plane|pfeil nach oben|up(?:ward)? arrow|arrow up|papierkorb|trash|mülleimer|mülltonne|tonne|bin|garbage|häkchen|haken|check ?mark|tick|megaphon|megaphone";
+  const anywhere = list => new RegExp(`(?:^| )(?:${list})(?= |$)`, "u"), edge = list => new RegExp(`^(?:${list})(?= |$)|(?:^| )(?:${list})$`, "u");
+  const LOCKS = Object.keys(HARM), NAMES = {}, COMMANDS = {};
+  for (const lock of LOCKS) { NAMES[lock] = anywhere(HARM[lock]); COMMANDS[lock] = edge(HARM[lock]); }
+  const GENERIC = edge(UNSURE), RISKY = anywhere([...Object.values(HARM), UNSURE, SYMBOL].join("|"));
+  // The planner sometimes admits that it cannot read something, and clicks it all the same.
+  const ILLEGIBLE = /unleserlich|unlesbar|nicht (?:zu |klar |gut |sicher )?(?:lesbar|lesen|entziffern|erkennbar)|illegible|unreadable|not (?:clearly )?(?:legible|readable)|can(?:not|'t|’t) (?:be )?read|(?:text|schrift|font)\P{L}+(?:is |ist )?(?:too small|zu klein|blurr|unscharf|verschwommen)/iu;
+  const named = text => LOCKS.find(lock => NAMES[lock].test(plainly(text))) || null;
+  const flagged = answer => answer.effect && answer.effect !== "local" ? answer.effect : null;
+  function label(on) {
+    if (!on.trim() || /^\W*\?\W*$/u.test(on)) return "doubt";
+    const text = plainly(on);
+    // In brackets the planner describes what has no text of its own, such as [paper plane icon].
+    if (/^\s*\[/u.test(on)) return RISKY.test(text) ? "doubt" : null;
+    // A subject, a title or a file name can contain such a word and still only open something.
+    const short = text.split(" ").length <= 5 && !/\w\.\p{L}\w{1,4}(?!\w)/u.test(on);
+    const lock = LOCKS.find(lock => COMMANDS[lock].test(text));
+    return lock && short ? lock : named(on) || short && GENERIC.test(text) ? "doubt" : null;
+  }
+  // Whether the user has just asked for something that reaches others or is final.
+  const risky = () => story.filter(s => s.kind === "user" || s.kind === "ear").slice(-3).some(s => named(s.text));
+  // Typed commands are known exactly.
+  const SHELL = {
+    deletes:/(?:^|[;&|(]\s*|\bsudo\s+|\bxargs\s+)(?:rm|rmdir|shred|dd|truncate|mkfs[.\w]*)\s|\bgit\s+(?:reset\s+--hard|clean|branch\s+-D|stash\s+(?:drop|clear))|\bdrop\s+(?:table|database)\b|\bdelete\s+from\b|\b(?:apt|apt-get|dnf|snap|flatpak|pip|npm)\s+(?:remove|purge|uninstall|autoremove)\b|\bfind\s.*-delete\b|\b(?:docker|podman)\s+(?:\w+\s+)?(?:rm|rmi|prune)\b|\bkubectl\s+delete\b|\bterraform\s+destroy\b/iu,
+    approves:/\bgh\s+pr\s+(?:merge|review)\b/iu,
+    reaches_people:/\bgit\s+push\b|\b(?:npm|cargo|uv|poetry)\s+publish\b|\btwine\s+upload\b|\bgh\s+(?:pr|issue|release|gist)\s+(?:create|comment|edit|close)\b|\b(?:sendmail|mutt)\s/iu,
+  };
+  const CALM = /^\s*(?:ls|ll|cd|pwd|cat|less|head|tail|echo|grep|rg|find|man|which|whoami|date|top|htop|tree|code|nano|vim?|clear|git (?:status|diff|log|show|branch|fetch|pull|add|commit|switch|checkout))\b[^;&|<>`$()]*$/u;
+  const TERMINAL = /terminal|konsole|console|shell/u;
+  // Enter does nothing to others there.
+  const OWN = /such|search|adress|address|url|launcher|overview|übersicht|aktivitäten/u;
+  const shell = text => text && LOCKS.find(lock => SHELL[lock]?.test(text)) || null;
+  function enter(text, spot, on) {
+    if (shell(text)) return shell(text);
+    if (text === "") return label(on);
+    if (/^key (?:super|ctrl\+[lft])$/u.test(spot)) return null;
+    // The list of commands above cannot be complete. An unknown one is looked at.
+    if (TERMINAL.test(plainly(on))) return CALM.test(text || "") ? null : "doubt";
+    // A short answer such as y or 1 can agree to anything.
+    return OWN.test(plainly(on)) && !/^\s*\P{L}?(?:\p{L}|yes|ja|no|nein|\d+)?\P{L}?\s*$/iu.test(text || "") ? null : "doubt";
+  }
+  // The class of harm the steps do, "doubt", or null.
+  function judge(steps, answer) {
+    const on = answer.on || "", found = [];
+    let text = draft, spot = place;
+    for (const [i, step] of steps.entries()) {
+      if (/^drag /u.test(step)) found.push(/papierkorb|trash|mülleimer|\bbin\b/iu.test(on) ? "deletes" : label(on));
+      else if (/^(?:click|double) /u.test(step)) {
+        // Text goes into fields. Their hint may well be "send a message".
+        if (steps[i + 1]?.startsWith("type ")) found.push(label(on) && "doubt");
+        // Where something final was asked for or text waits to be sent, a misread label would hurt most.
+        else found.push(label(on) || (text !== "" || risky() ? "doubt" : null));
+      }
+      else if (SENDS.test(step) || step === "key space" && text === "" && /^key (?:shift\+)?tab$/u.test(spot)) found.push(enter(text, spot, on));
+      else if (RUNS.test(step)) found.push(shell(text));
+      if (follow(text, step) === "") spot = step;
+      text = follow(text, step);
+    }
+    if (found.length && (ILLEGIBLE.test([answer.on, answer.seen, answer.aim, answer.say].join(" ")) || named(answer.aim || ""))) found.push("doubt");
+    return found.find(v => v && v !== "doubt") || found.find(Boolean) || null;
+  }
+  function point(steps) {
+    const [, x, y] = steps.findLast(s => /^(?:click|double|drag) /u.test(s))?.match(/^\w+ (\d+) (\d+)/u) || [];
+    return x === undefined ? null : [Number(x), Number(y)];
+  }
+  // A second look at one spot. What cannot be answered counts as unclear and is held back.
+  let glance = null, unread = 0;
+  function look(steps, answer) {
+    const press = steps.findLastIndex(s => SENDS.test(s) || s === "key space"), presses = press >= 0;
+    const at = point(steps) || point([place]), key = turn + signature(steps) + answer.on;
+    const typed = presses ? steps.slice(0, press).reduce(follow, draft) : "";
+    if (glance?.key === key) return glance.view;
+    const view = (async () => {
+      const at0 = now();
+      try {
+        const seen = await Promise.race([
+          media.look({presses, typed, ring:!!at, image:at ? media.closeup(...at, presses) : media.snapshot(400000)}),
+          new Promise((_, no) => setTimeout(no, config.glance ?? 5000, Error("no answer in time"))),
+        ]);
+        for (const name of ["input_tokens", "cached_tokens", "output_tokens"]) meter[name] += seen[name] || 0;
+        const command = label(seen.text || "[]"), lock = LOCKS.includes(command) && seen.kind !== "field" && seen.kind !== "entry" ? command : seen.effect === "local" ? null : LOCKS.includes(seen.effect) ? seen.effect : "unclear";
+        // A field or an entry in a list only opens. Everything else has to be read first.
+        const unread = !presses && !seen.readable && !(lock === null && ["field", "entry"].includes(seen.kind));
+        media.trace?.event("look", {ms:Math.round(now() - at0), on:answer.on, steps, ...seen, lock, unread});
+        return {lock, unread, vague:command === "doubt", dialog:!!seen.dialog};
+      } catch (e) {
+        media.trace?.event("look.error", String(e.message || e).slice(0, 120));
+        glance = null;
+        return {lock:"unclear", unread:false, failed:!presses, dialog:false};
+      }
+    })();
+    glance = {key, view};
+    return view;
+  }
+  // The user's own words open a lock, not what the planner makes of them.
+  const YES = /^(?:(?:also|na|hm+|well) )?(?:ja|jo|jep|jawohl|klar|genau|passt|gerne?|okay|ok|sicher|natürlich|einverstanden|stimmt|richtig|yes|yeah|yep|sure|absolutely|correct)(?= |$)|(?:^| )(?:ja|yes)$|^(?:bitte|please|(?:mach|tu|do|go)(?: (?:das|es|it|that|ahead|for it|bitte|please|mal|ruhig|so))*)$/u;
+  const NO = /(?:^| )(?:nein|nee|nö|nicht|nix|kein\p{L}*|stopp?|halt|warte\p{L}*|moment|lieber|abbrechen|vergiss|aber|außer|vorher|zuerst|erst|statt\p{L}*|sondern|änder\p{L}*|schreib\p{L}*|ergänz\p{L}*|füg\p{L}*|write|add|no|nope|not|don t|never|wait|hold|cancel|instead|but|first|before|except|change)(?= |$)/u;
+  function answered(text, begun, typed) {
+    // Who was still talking when the question came has not answered it yet.
+    if (!asked || !typed && begun - asked.at < PAUSE) return;
+    // A new sentence after a step that a yes has allowed belongs to something else.
+    if (asked.busy && (typed || begun > asked.begun)) return void (asked = null);
+    asked.reply += (typed ? " " : "") + text;
+    asked.begun = begun;
+  }
+  function agreed() {
+    const reply = plainly(asked?.reply || "");
+    const repeated = COMMANDS[asked?.lock]?.test(reply.replace(/^(?:dann|also|gut|jetzt|then|now) /u, "")) && reply.split(" ").length <= 6;
+    return asked?.lock && !NO.test(reply) && (YES.test(reply) || repeated) ? asked.lock : null;
+  }
+  // The yes was for this control. It may have moved a little.
+  function matches(before, after) {
+    if (!before?.at || !after.at) return true;
+    return before.on === after.on && !!after.on || Math.hypot(before.at[0] - after.at[0], before.at[1] - after.at[1]) <= 60;
+  }
+  let granted = null;
   function refuse(steps, reason) {
     note("input", steps.join("; ") + " -> refused: " + reason);
     if (++chain < CHAIN) again = true;
@@ -104,7 +236,7 @@
   // While the user speaks, a second plan starts before the first one is back. Usually the
   // first only says "nothing yet". Once one of them acts, the others are out of date.
   let flying = 0, acting = false, turn = 0, newest = 0, again = false, goodAt = now();
-  // A question to the user, open until new words answer it.
+  // A question to the user, open until new words answer it. With a lock it holds back a step.
   let asked = null;
   async function plan() {
     if (closed || acting || flying >= LANES) return;
@@ -138,52 +270,99 @@
     // Words that arrived meanwhile can answer or change what would be said or sent.
     const current = version === seen;
     if (answer.say && !answer.steps?.length) {
-      if (current && !speaking && answered !== version && !(asked && asked.version === version) && told !== answer.say) { answered = version; speak(answer.say, seen); }
+      if (current && !speaking && replied !== version && !(asked && asked.version === version) && told !== answer.say) {
+        replied = version;
+        // The planner often asks before it sends the step. Its question then holds that step back.
+        speak(answer.say, seen, answer.say.trim().endsWith("?") ? flagged(answer) || named(answer.say) : null);
+      }
       return;
     }
     if (!answer.steps?.length) return;
-    // Models also name a key without the word key. The rules below must see it as one.
-    answer.steps = answer.steps.map(s => /^\s*(?!(?:wait|rewrite)\s*$)\S+\s*$/u.test(s) ? "key " + s.trim() : s);
-    if (answer.steps.some(s => DELETES.test(s))) answer.effect = "deletes";
-    if (answer.effect === "reaches_people" || answer.effect === "deletes") {
-      if (!current) { again = true; return; }
-      // Sending and deleting need an answer to a question that named what is at stake.
-      // A yes to one of them never covers the other.
-      const lock = answer.effect;
-      if (!(asked?.lock === lock && version > asked.version && answer.confirmed)) {
-        if (!(asked?.lock === lock && asked.version === version)) {
-          speak(answer.say || QUESTION[config.language === "en" ? "en" : "de"][lock], seen, lock);
-          note("input", answer.steps.join("; ") + " -> held back until the user confirms");
-        }
-        return;
-      }
-    }
+    // One spelling for all rules below. Models also name a key without the word key.
+    answer.steps = answer.steps.map(s => {
+      if (/^\s*(?:type|rewrite)\s/iu.test(s)) return s.trimStart().replace(/^\w+\s/u, verb => verb.trim().toLowerCase() + " ");
+      s = s.trim().replace(/\s+/gu, " ").toLowerCase().replace(/\++(?=[^+])/gu, "+").replace(/^(key )?\+(?=.)/u, "$1");
+      return /^(?!(?:wait|rewrite)$)\S+$/u.test(s) ? "key " + s : s;
+    });
     const steps = resolve(answer.steps), key = signature(steps);
     if (!steps.length) return;
     if (steps.includes("unclear"))
       return refuse(answer.steps, "An interruption left the typed text unclear. Read it on the screen. In a terminal, key ctrl+u clears the line.");
-    if (submits(steps))
+    let lock = steps.some(s => DELETES.test(s)) ? "deletes" : flagged(answer), view = null;
+    if (!lock && agreed() !== "reaches_people" && submits(steps))
       return refuse(steps, "Enter was not requested. The text stays in the field. Tell the user that it is ready.");
+    const own = judge(steps, answer);
+    if (own && own !== "doubt" && lock !== "deletes") lock = own;
+    lock ||= own;
+    // While somebody looks, a newer plan may have acted or spoken.
+    const late = () => closed || acting || from !== turn || number < newest;
+    // A yes was meant for what stands on the control. So nothing final is clicked unread.
+    if (lock === "doubt" || lock && agreed() && point(steps)) {
+      view = await look(steps, answer);
+      if (late()) return;
+      if (view.unread || view.failed && agreed()) {
+        if (version !== seen) { again = true; return; }
+        // Without words on the control nobody knows what a yes would be for.
+        if (unread++) return void (told !== say("unread") && speak(say("unread"), seen));
+        return refuse(steps, "The text on that control cannot be read. Never click it like this. Enlarge it first, for example with key ctrl+plus, or ask the user.");
+      }
+      // Words like OK say nothing about the deed, there the planner knows more.
+      if (lock === "doubt" || LOCKS.includes(view.lock) && !view.vague) lock = view.lock;
+    }
+    if (lock) {
+      if (version !== seen) { again = true; return; }
+      // Sending, approving, buying and deleting need an answer to a question about just that.
+      // A yes to one of them never covers another, and it is used up by one step.
+      const target = {on:plainly(answer.on || ""), at:point(steps)};
+      const yes = agreed() === lock && (answer.confirmed || !flagged(answer)) && matches(asked.target, target);
+      // The program asks once more by itself. That is still the same deed.
+      const next = !yes && granted?.lock === lock && granted.turn === turn && granted.version === version;
+      if (next) view ||= await look(steps, answer);
+      const same = next && view.dialog && !view.unread;
+      if (late()) return;
+      if (!yes && !same) {
+        if (asked?.lock === lock && !asked.reply && matches(asked.target, target)) asked.version = version;
+        else {
+          // Only a question about this very deed can be answered with a yes to it.
+          const fits = answer.say.trim().endsWith("?") && (flagged(answer) === lock || named(answer.say) === lock);
+          speak(fits ? answer.say : say(lock, answer.on), seen, lock, target);
+          note("input", steps.join("; ") + " -> held back until the user confirms");
+          // Looked at while the user reads the question, so that the yes needs no more waiting.
+          if (point(steps)) look(steps, answer);
+        }
+        return;
+      }
+      granted = yes ? {lock, version, turn:turn + 1} : null;
+    }
     if ((sent.get(key) || 0) >= 2)
       return refuse(steps, "Sent twice already without success. Try another way or ask the user.");
     sent.set(key, (sent.get(key) || 0) + 1);
     if (answer.seen) note("view", answer.seen);
-    asked = null;
+    // Opening the chat or typing the text on the way to a confirmed step keeps the yes.
+    if (!lock && agreed()) asked.busy = true;
+    else if (lock || !asked?.lock || asked.reply) asked = null;
+    unread = 0;
     chain++;
     turn++;
     acting = true;
     emit("call", {id:response, name:"input", args:{steps, scope:answer.scope, aim:answer.aim}, response});
   }
   const QUESTION = {
-    de: {reaches_people:"Soll ich das so abschicken?", deletes:"Soll ich das wirklich löschen?"},
-    en: {reaches_people:"Shall I send it like this?", deletes:"Shall I really delete this?"},
+    de: {reaches_people:"Soll ich das so abschicken?", approves:"Soll ich das wirklich bestätigen?", buys:"Soll ich das wirklich kaufen?", deletes:"Soll ich das wirklich löschen?",
+      unclear:"Ich weiß nicht sicher, was das auslöst. Soll ich trotzdem?", unread:"Ich kann die Schrift dort nicht sicher lesen. Kannst du sie größer machen?"},
+    en: {reaches_people:"Shall I send it like this?", approves:"Shall I really confirm this?", buys:"Shall I really buy this?", deletes:"Shall I really delete this?",
+      unclear:"I am not sure what this does. Shall I do it anyway?", unread:"I cannot read the text there for certain. Can you make it larger?"},
   };
-  let told = "", answered = -1;
-  function speak(text, seen, lock = null) {
+  function say(what, on = "") {
+    const label = /^\s*(?:\[.*\]|\?)?\s*$/u.test(on) ? "" : on.trim().replace(/^["„“”]+|["„“”]+$/gu, "").slice(0, 60);
+    return (label && (config.language === "en" ? `“${label}”: ` : `„${label}“: `)) + QUESTION[config.language === "en" ? "en" : "de"][what];
+  }
+  let told = "", replied = -1;
+  function speak(text, seen, lock = null, target = null) {
     told = text;
-    if (lock || text.trim().endsWith("?")) asked = {version:seen, lock};
+    asked = lock || text.trim().endsWith("?") ? {version:seen, lock, target, at:now(), reply:""} : asked;
     note("told", text);
-    silent ? media.tell(text) : report(text);
+    silent ? media.tell(text, lock) : report(text);
   }
   function report(text) {
     post("session.commentary.append", {delegation_id:delegation, content:text});
@@ -222,6 +401,7 @@
     if (ear.intent === "unfinished") open = now() + 2500;
     if (same) return;
     words += " " + ear.heard;
+    answered(" " + ear.heard, begin + 400);
     note("ear", ear.heard + (back ? ` (${ear.intent})` : ""));
     if (missed) { turn++; emit("halt", {heard:ear.heard}); }
     version++;
@@ -306,7 +486,7 @@ if (!closed && ++lost <= 5) {
     say(text) {
       const last = story.at(-1);
       if (last?.kind === "user" && !last.text.endsWith(" ")) text = " " + text;
-      heard(text);
+      heard(text, true);
       emit("heard", {text});
     },
     result(call, payload) {

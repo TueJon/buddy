@@ -553,6 +553,25 @@ async (params, adapter, speech) => {
     return null;
   }
 
+  // One spot of the screen, enlarged and marked with a ring.
+  function closeup(x, y, wide = false) {
+    const [l, t, w, h] = tiles.find(([l, t, w, h]) => x >= l && x < l + w && y >= t && y < t + h) || [0, 0, canvas.width, canvas.height];
+    const width = Math.min(wide ? 960 : 480, w), height = Math.min(wide ? 600 : 300, h), zoom = wide ? 1.5 : 2;
+    const left = Math.max(l, Math.min(l + w - width, x - width / 2)), top = Math.max(t, Math.min(t + h - height, y - height / 2));
+    const part = document.createElement("canvas");
+    part.width = width * zoom;
+    part.height = height * zoom;
+    const pen = part.getContext("2d");
+    pen.imageSmoothingQuality = "high";
+    pen.drawImage(canvas, left, top, width, height, 0, 0, part.width, part.height);
+    pen.strokeStyle = "#ff0000";
+    pen.lineWidth = 3;
+    pen.beginPath();
+    pen.arc((x - left) * zoom, (y - top) * zoom, 26 * zoom, 0, 2 * Math.PI);
+    pen.stroke();
+    return part.toDataURL("image/jpeg", 0.85);
+  }
+
   // Media -----------------------------------------------------------------
   function cease(reason) {
     if (closing) return;
@@ -633,7 +652,7 @@ async (params, adapter, speech) => {
       return btoa(binary);
     }};
   }
-  const media = {audio:voice.stream.getAudioTracks()[0], video:feed, offer:window.offer, plan:window.plan, hear:window.hear, tell:window.tell, ear, snapshot, trace,
+  const media = {audio:voice.stream.getAudioTracks()[0], video:feed, offer:window.offer, plan:window.plan, hear:window.hear, look:window.look, tell:window.tell, ear, snapshot, closeup, trace,
     corrected:() => stats.corrections.at(-1)?.at ?? -Infinity,
     play: track => {
       trace?.record("reply", track);

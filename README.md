@@ -31,7 +31,7 @@ No commands to learn and no plugins for single apps. Buddy looks at the screen l
 </tr>
 <tr>
 <td valign="top"><b>Change your mind in mid-sentence</b><br>“No wait, the other one.” Buddy drops what it planned and takes the new course. You can unfold every step it took.</td>
-<td valign="top"><b>It asks before it matters</b><br>When a step sends something to others or deletes something, Buddy stops and asks. It can miss one, so <a href="#please-keep-an-eye-on-it">keep an eye on it</a>.</td>
+<td valign="top"><b>It asks before it matters</b><br>When a step sends, publishes, approves, buys or deletes something, Buddy stops and asks. It can miss one, so <a href="#please-keep-an-eye-on-it">keep an eye on it</a>.</td>
 </tr>
 <tr>
 <td><img src="docs/images/answer.webp" alt="The floating window with an answer about opening hours."></td>
@@ -125,7 +125,7 @@ Buddy uses the Codex command on your computer and the ChatGPT account you signed
 
 ## Please keep an eye on it
 
-Buddy can misunderstand you, and text on the screen can mislead it. Its rules reduce that risk and do not remove it. The question before sending or deleting depends on the model noticing that a step does so. Watch it, close private windows, and do not leave it alone with accounts that matter.
+Buddy can misunderstand you, and text on the screen can mislead it. Its rules reduce that risk and do not remove it. The program itself checks what stands on a button before it sends, approves, buys or deletes, but it learns the words on the button from the model, which can misread them. Watch it, close private windows, and do not leave it alone with accounts that matter.
 
 What it does not do well yet:
 

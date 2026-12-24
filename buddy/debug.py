@@ -97,6 +97,7 @@ def watch(provider, trace):
     from .providers import ALONE
 
     plan, hear, clips = provider.plan, provider.hear, itertools.count(1)
+    look, looks = provider.look, itertools.count(1)
     (trace.path / "models").mkdir(mode=0o700)
 
     def call(name, run, request, sent, media, data):
@@ -137,4 +138,9 @@ def watch(provider, trace):
             sent["sent"] = provider.spelling()
         return call(f"check{next(clips)}", hear, clip, sent, ".wav", clip["audio"])
 
-    provider.plan, provider.hear = planned, heard
+    def looked(request):
+        sent = {"through": provider.planner, "sent": provider.glance(request)}
+        picture = (request.get("image") or "").partition(",")[2]
+        return call(f"look{next(looks)}", look, request, sent, ".jpg", picture)
+
+    provider.plan, provider.hear, provider.look = planned, heard, looked

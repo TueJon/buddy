@@ -30,6 +30,7 @@ SETUP = """async ({engine, speech, grid, boundaries, turns, pace, mask}) => {
   encoder.configure({codec:"vp8", width:1440, height:900, bitrate:4e6, latencyMode:"realtime"});
   const adapter = (config, media, emit) => {
     window.emit = emit;
+    window.media = media;
     return {boundaries, grid, pace, open:() => emit("ready"), close() {}, cancel() {},
       result:(call, payload, image) => { images[call.id] = image?.(60000) || null; results[call.id] = payload; },
       ...(turns ? {look:image => looks.push(image(60000)), show:image => shows.push(image(60000))} : {})};
@@ -286,6 +287,29 @@ class EngineChecks(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(shown[0], 120)
         self.assertLess(shown[1], 80)
         self.assertEqual((third, count), ("sent", 1))
+
+    async def test_the_second_look_enlarges_the_spot_and_marks_it(self):
+        spots = await self.play("""async () => {
+          const out = [];
+          for (const [x, y, wide] of [[700, 450, false], [5, 5, false], [700, 450, true]]) {
+            const picture = new Image();
+            picture.src = media.closeup(x, y, wide);
+            await picture.decode();
+            const c = new OffscreenCanvas(picture.width, picture.height), pen = c.getContext("2d");
+            pen.drawImage(picture, 0, 0);
+            const zoom = wide ? 1.5 : 2, cx = x === 5 ? 10 : c.width / 2, cy = y === 5 ? 10 : c.height / 2;
+            const color = (x, y) => [...pen.getImageData(x, y, 1, 1).data.slice(0, 3)];
+            out.push([c.width, c.height, color(cx + 26 * zoom, cy), color(cx + 20 * zoom, cy)]);
+          }
+          return out;
+        }""")
+        self.assertEqual([s[:2] for s in spots], [[960, 600], [960, 600], [1440, 900]])
+        # Inside the ring is the object, in the corner the plain screen.
+        square, plain = (170, 34, 17), (221, 221, 238)
+        for (*_, ring, inside), wanted in zip(spots, (square, plain, square)):
+            self.assertGreater(ring[0], 200, spots)
+            self.assertLess(ring[1] + ring[2], 120, spots)
+            self.assertTrue(all(abs(a - b) < 25 for a, b in zip(inside, wanted)), spots)
 
     async def test_only_the_first_refused_repetition_sends_a_picture(self):
         first, second, sent, blocked = await self.play(

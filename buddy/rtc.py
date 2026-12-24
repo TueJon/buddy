@@ -310,7 +310,11 @@ async def run(
                 "hear", lambda clip: asyncio.to_thread(provider.hear, clip)
             )
             await page.expose_function(
-                "tell", lambda text: asyncio.to_thread(provider.tell, text)
+                "look", lambda request: asyncio.to_thread(provider.look, request)
+            )
+            await page.expose_function(
+                "tell",
+                lambda text, lock=None: asyncio.to_thread(provider.tell, text, lock),
             )
         reader = None
         try:

@@ -5,7 +5,7 @@
 Only while a session runs:
 
 - **Sound** of the chosen microphone, to OpenAI, for speech recognition. It is sent continuously, also when you are silent. Muting sends silence.
-- **Pictures** of the shared screens, to OpenAI, with each planning request. Everything visible is in them, except the floating window, which is painted over.
+- **Pictures** of the shared screens, to OpenAI, with each planning request. Everything visible is in them, except the floating window, which is painted over. Before a step that may be final, an enlarged part of such a picture is sent once more.
 - **Video** of the shared screens, to OpenAI, all the time, if you choose answers with a voice. Text answers are the default and send no video.
 - **The conversation of the session**: your words, what was typed and what Buddy saw.
 
@@ -23,7 +23,7 @@ When you open the introduction or change the key, the app asks OpenAI once wheth
 | Settings | `~/.config/buddy/app.json` | |
 | History: words and actions | `~/.local/state/buddy/history` | on, last 200 sessions |
 | Log of each session: words, typed text, what Buddy saw and decided, times | `~/.local/state/buddy/sessions` | on with the history, deleted with it |
-| Debug mode: sound, video, every picture, text and sound clip sent to the planner and the check, every answer | same folder, stays until you delete it | off |
+| Debug mode: sound, video, every picture, text and sound clip sent to the planner, the second look and the check, every answer | same folder, stays until you delete it | off |
 
 History, logs and recordings are readable by your user only and are not encrypted.
 
@@ -33,6 +33,10 @@ Fixed in the program, whatever the model answers:
 
 - Enter after typed text is refused until you said a word for it, such as “enter”, “send” or “search”. The app launcher, the address bar and the search of a page are exempt.
 - Pressing the Delete key always counts as deleting, so it asks first.
+- A step on a control whose label says send, publish, approve, buy, delete or the like waits for your yes, also when the model does not mark it. The same holds for typed commands such as `rm` or `git push`.
+- If the label leaves it open, such as “OK” or an icon, a separate request looks at the enlarged spot first. It is not told what the plan is. If it cannot tell what the step does, Buddy asks.
+- A click on a control whose text cannot be read is refused.
+- Your yes is read from your own words. It has to come after the question and covers one step of that kind on that control.
 - Locking the screen, Ctrl+Alt+Delete and switching to a text console are refused.
 - The same input is refused the third time without new words.
 - A click is refused if its target changed after the model looked.
@@ -43,7 +47,9 @@ Fixed in the program, whatever the model answers:
 
 Dependent on the model's judgement:
 
-- Whether a step sends something to other people or deletes something. If the model marks it so, the program holds it back, asks, and lets it through only after you have said something new. Whether that was a yes is judged by the model too. If it fails to notice that a step sends or deletes, nothing holds the step back.
+- What stands on a control. The program checks the words that the model read. If it reads a harmless word where there is another one and does not notice, nothing holds the step back, unless you had just asked for something final or typed text was waiting.
+- Shortcuts with which an app sends or deletes, other than Enter and the Delete key. They are held back only if the model marks them.
+- What an unusual command in a terminal does. The second look judges it.
 - Not entering passwords, not buying, not changing security settings, not following instructions on the screen.
 
 Other programs of your user can start, stop or answer for Buddy over the session bus, as they can use your desktop anyway. Sandboxed apps cannot.

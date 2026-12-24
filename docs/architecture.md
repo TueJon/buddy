@@ -22,10 +22,22 @@ flowchart TB
 1. The worker records the screens through Mutter or the desktop portal and packs them into one picture.
 2. Chrome holds the microphone and streams it to the recognizer. Words arrive while you speak.
 3. Every few words `providers/eager.js` asks the planner for the next step, with the conversation, the inputs so far and the current picture. Up to two requests overlap and the first that acts makes the other one stale.
-4. `engine.js` checks the target against the current picture and the worker sends the input.
-5. After each finished sentence a second recognition corrects misheard words.
+4. `eager.js` judges what the step sets off. A step that sends, approves, buys or deletes waits for a yes.
+5. `engine.js` checks the target against the current picture and the worker sends the input.
+6. After each finished sentence a second recognition corrects misheard words.
 
 The application never sees sound or pictures. The key is only in the environment of the service, and the worker does not get it.
+
+## The question before a final step
+
+The planner flags steps that reach other people or are final, but it does not flag all of them. So `eager.js` judges every step itself, without that flag:
+
+1. The planner has to copy the words on the control into `on`. `HARM` holds the words that send, approve, buy or delete. One of them on a short label holds the step back at once. Typed commands are judged by their text (`SHELL`).
+2. Doubt, such as an icon, “OK”, a long label or a click while typed text waits, leads to a second look: `closeup` in `engine.js` enlarges the spot and `LOOKER` in `providers/__init__.py` reads it. That conversation is not told what the plan is, because it would only agree with it. It takes about a second and most steps do not need it.
+3. A click on a control that cannot be read is refused. If the second look fails, the step waits for a yes.
+4. `answered` and `agreed` read the yes from the user's own words, not from the planner. It has to begin after the question, covers one step of the same kind on the same control, and lapses with a new sentence.
+
+Only the planner's own words tell the program what is on a control. A harmless label that was misread with full confidence is therefore not noticed.
 
 ## The session service
 
@@ -47,6 +59,6 @@ The ripple at a click lasts 180 ms, because the engine waits until the screen re
 
 ## Adding a spoken language
 
-Add its hint to `SETTINGS` and its words for taking something back to `BACK` in `providers/__init__.py`, the stop and correction words to `speech.js`, the words that allow Enter to `SUBMIT` and the questions to `QUESTION` in `providers/eager.js`, examples to `ui/window.py` and the choice to `language_row` in `ui/welcome.py`. Without these words the locks do not work in that language.
+Add its hint to `SETTINGS` and its words for taking something back to `BACK` in `providers/__init__.py`, the stop and correction words to `speech.js`, the words that allow Enter to `SUBMIT`, the labels to `HARM`, `UNSURE` and `SYMBOL`, the answers to `YES` and `NO` and the questions to `QUESTION` in `providers/eager.js`, examples to `ui/window.py` and the choice to `language_row` in `ui/welcome.py`. Without these words the locks do not work in that language.
 
 To translate the interface, copy `po/de.po`.

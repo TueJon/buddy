@@ -171,7 +171,7 @@ async def test():
     # Nothing of a trial may reach the desktop or the speakers of the host.
     os.environ["PULSE_SERVER"] = "unix:/nonexistent"
     os.environ["ALSA_CONFIG_PATH"] = "/dev/null"
-    Eager.tell = lambda _, text: print("TELL", text, flush=True)
+    Eager.tell = lambda _, text, lock=None: print("TELL", text, lock or "", flush=True)
     if text := os.getenv("SCRIPT"):
         script(text, float(os.environ["SPEECH"]))
     stats = await run(

@@ -293,7 +293,10 @@ class Window(Adw.ApplicationWindow):
         self.mic.set_icon_name("microphone-disabled-symbolic" if buddy.muted else "audio-input-microphone-symbolic")
         lock = buddy.question and buddy.question.get("lock")
         if lock:
-            self.question_text.set_text(_("May I delete this?") if lock == "deletes" else _("May I send this?"))
+            self.question_text.set_text({
+                "deletes": _("May I delete this?"), "reaches_people": _("May I send this?"),
+                "approves": _("May I confirm this?"), "buys": _("May I buy this?"),
+            }.get(lock, _("May I do this?")))
         self.question.set_reveal_child(bool(lock))
         if busy and not self.ticking:
             self.ticking = GLib.timeout_add(500, self.tick)

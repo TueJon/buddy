@@ -250,6 +250,15 @@ msgstr "Darf ich das löschen?"
 msgid "May I send this?"
 msgstr "Darf ich das abschicken?"
 
+msgid "May I confirm this?"
+msgstr "Darf ich das bestätigen?"
+
+msgid "May I buy this?"
+msgstr "Darf ich das kaufen?"
+
+msgid "May I do this?"
+msgstr "Darf ich das tun?"
+
 msgid "{time} left"
 msgstr "noch {time}"
 

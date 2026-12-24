@@ -69,12 +69,12 @@ class Events(unittest.TestCase):
         self.assertEqual(self.out, [("act", {"aim": "Open the tab", "steps": steps[:1]})])
 
     def test_a_question_before_sending_or_deleting_is_marked(self):
-        for effect in ("reaches_people", "deletes"):
-            self.feed.event("plan", {"effect": effect})
-            self.feed.tell("Really.")
+        for effect in ("reaches_people", "deletes", "unclear"):
+            self.feed.tell("Really.", effect)
             self.assertEqual(self.out[-1][1]["lock"], effect)
             self.assertTrue(self.out[-1][1]["ask"])
-        self.feed.event("plan", {"effect": "local"})
+        # What the planner says about its step does not decide.
+        self.feed.event("plan", {"effect": "deletes"})
         self.feed.tell("At ten.")
         self.assertFalse(self.out[-1][1]["ask"])
 
@@ -94,6 +94,8 @@ class Events(unittest.TestCase):
                 request=lambda _r: {"model": "m", "instructions": "Rules", "input": [text]},
                 plan=lambda _r: {"steps": ["click 1 2"], "seen": "A tab"},
                 hear=lambda _c: 1 / 0,
+                glance=lambda _r: "A click goes there.",
+                look=lambda _r: {"text": "Send", "readable": True},
             )
             watch(provider, trace)
             picture = base64.b64encode(b"exact bytes").decode()
@@ -101,12 +103,15 @@ class Events(unittest.TestCase):
             self.assertEqual(answer["steps"], ["click 1 2"])
             with self.assertRaises(ZeroDivisionError):
                 provider.hear({"audio": picture, "before": ""})
+            self.assertEqual(provider.look({"image": "data:image/jpeg;base64," + picture})["text"], "Send")
             trace.event("heard", {"text": "open"})
             trace.event("stop", {})
             models = trace.path / "models"
             self.assertEqual((models / "plan1.jpg").read_bytes(), b"exact bytes")
             self.assertEqual(json.loads((models / "plan1.json").read_text())["sent"], ALONE + "User: <b>open</b>")
             self.assertIn("ZeroDivisionError", (models / "check1.json").read_text())
+            self.assertEqual((models / "look1.jpg").read_bytes(), b"exact bytes")
+            self.assertEqual(json.loads((models / "look1.json").read_text())["sent"], "A click goes there.")
             page = report.build(trace.path)
             self.assertEqual(page.stat().st_mode & 0o777, 0o600)
             self.assertNotIn("<b>open</b>", page.read_text())
