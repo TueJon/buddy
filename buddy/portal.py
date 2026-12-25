@@ -14,6 +14,7 @@ from .monitors import arrange, locate
 from .mutter import Gio, GLib, Gst
 from .seat import capture, emit
 from .startup import SILENT, Opening, share
+from .stills import Stills
 
 BUS = "org.freedesktop.portal.Desktop"
 ROOT = "/org/freedesktop/portal/desktop"
@@ -36,10 +37,12 @@ def layout():
 def pipeline(source, height, width=1440):
     # Pointer mapping uses the entire even-sized tile, including its last column.
     return Gst.parse_launch(
-        f"{source} ! queue max-size-buffers=2 leaky=downstream ! videoconvert ! videoscale add-borders=false ! "
+        # The second branch only keeps the newest raw picture, see stills.py.
+        f"{source} ! tee name=raw ! queue max-size-buffers=2 leaky=downstream ! videoconvert ! videoscale add-borders=false ! "
         f"video/x-raw,format=I420,width={width},height={height},pixel-aspect-ratio=1/1 ! "
         "vp8enc deadline=1 cpu-used=8 threads=3 keyframe-max-dist=25 target-bitrate=2200000 ! "
-        "appsink name=frames sync=false max-buffers=1 drop=false"
+        "appsink name=frames sync=false max-buffers=1 drop=false "
+        "raw. ! appsink name=still caps=video/x-raw sync=false async=false max-buffers=1 drop=true"
     )
 
 
@@ -183,6 +186,7 @@ class View:
         self.attempt = attempt
         self.pipe = pipeline(source, tile.h, tile.w)
         self.sink = self.pipe.get_by_name("frames")
+        self.still = self.pipe.get_by_name("still")
         # The element works on a copy of the portal's descriptor and leaves this one open.
         source = self.pipe.get_by_name("screen")
         self.fd = source.get_property("fd") if source else -1
@@ -252,7 +256,7 @@ def main():
     if len(sys.argv) != 3 or sys.argv[1] not in ("--share", "--all"):
         raise SystemExit("Use buddy-terminal --local")
     limit = int(sys.argv[2])
-    opening = None
+    opening = stills = None
     loop = GLib.MainLoop()
 
     def monitor(bus):
@@ -268,9 +272,11 @@ def main():
             (monitor, (view.pipe.get_bus(),)),
         ):
             threading.Thread(target=target, args=args, daemon=True).start()
+        stills.show(index, view.still)
 
     try:
         portal.start()
+        stills = Stills(portal.tiles, emit)
         # From here on a desktop that is closed ends the wait for pictures too.
         threading.Thread(target=loop.run, daemon=True).start()
         opening = Opening(portal.tiles, partial(View, portal), portal.closed)
@@ -281,6 +287,7 @@ def main():
             show,
             height=portal.video_height,
             layout=name,
+            stills=True,
             tiles=[t.rect() for t in portal.tiles],
             places=[t.place() for t in portal.tiles],
         ):
@@ -292,10 +299,13 @@ def main():
             stream=sys.stdin.buffer.raw,
             emit=emit,
             closed_errors=GLib.Error,
+            stills=stills.ask,
         )
     finally:
         portal.close()
         loop.quit()
+        if stills:
+            stills.close()
         if opening:
             opening.close()
 

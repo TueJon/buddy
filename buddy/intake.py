@@ -7,6 +7,7 @@ current when the model started the response, never when the batch arrived.
     {"steps": [...], "turn": 5, ...}        the user has spoken five phrases so far
     {"interrupt": 4}                        revoke every generation below 4
     "interrupt"                             revoke whatever is queued or running
+    {"stills": 5, "focus": 1, ...}          send new sharp pictures, see stills.py
     "stop" or end of file                   revoke the desktop
 """
 
@@ -56,7 +57,7 @@ class Fence:
         return self.token
 
 
-def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
+def operate(desktop, table, limit, *, stream, emit, closed_errors=(), stills=None):
     """Serialize input for ``desktop`` while the reader thread stays responsive."""
     previous = last_token = last_turn = None
     aimed = 0  # Until when the keyboard is on a visible window, see check_keyboard.
@@ -75,6 +76,8 @@ def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
                     fence.revoke()
                 elif isinstance(batch, dict) and "interrupt" in batch:
                     fence.revoke(batch["interrupt"])
+                elif isinstance(batch, dict) and "stills" in batch and stills:
+                    stills(batch)
                 else:
                     incoming.put((batch, fence.admit(batch)))
         finally:
