@@ -27,7 +27,7 @@ class Server(unittest.TestCase):
 
         phone = lambda serial, apps: SimpleNamespace(wake=lambda: None, close=lambda: None)
         devices = {"a": {"name": "A", "serial": "s", "apps": {}}}
-        work = Work(devices, None, phone, lambda codex, wav: Path(wav).read_text(), job)
+        work = Work(devices, None, phone, lambda codex, wav: Path(wav).read_text(), job, lambda *_: None)
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler(work, TOKEN))
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 

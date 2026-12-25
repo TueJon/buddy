@@ -1,6 +1,8 @@
+import time
 import unittest
+from types import SimpleNamespace
 
-from buddy.android import Hidden, elements, listing, parse, run, yes
+from buddy.android import Hidden, clock_of, elements, insist, listing, parse, run, unused, yes
 
 XML = """<hierarchy><node class="a.List" clickable="false" text="" bounds="[0,0][100,300]">
 <node class="a.Row" clickable="true" enabled="true" text="" bounds="[0,0][100,100]">
@@ -30,7 +32,7 @@ class Android(unittest.TestCase):
 
         class Phone:
             apps = {}
-            read = lambda self: found
+            read = lambda self, rest=True: found
             shell = lambda self, command: ""
             send = lambda self, name, value: sent.append(value["label"])
 
@@ -56,7 +58,7 @@ class Android(unittest.TestCase):
 
             class Phone:
                 apps = {}
-                read = lambda self: screens.pop(0) if screens else [later]
+                read = lambda self, rest=True: screens.pop(0) if screens else [later]
                 shell = lambda self, command: ""
                 send = lambda self, name, value: sent.append(value["y"])
 
@@ -70,6 +72,83 @@ class Android(unittest.TestCase):
             run(Phone(), Planner(), "x", log=str, guide="")
             self.assertEqual(sent, taps)
 
+    def switch(self, before, after, ends="on", twice=False):
+        """The planner taps a switch and says how it must look then. Returns how often it was asked."""
+        item = {"label": "Dark theme", "kind": "Switch", "tap": True, "enabled": True, "editable": False, "x": 5, "y": 5}
+        state, asked = [before], []
+
+        class Phone:
+            apps = {}
+            read = lambda self, rest=True: [item | {"states": list(state)}] * (2 if twice else 1)
+            shell = lambda self, command: ""
+
+            def send(self, name, value):
+                state[:] = [after]
+
+        class Planner:
+            idle = {}
+
+            def ask(self, *_):
+                asked.append(1)
+                first = len(asked) == 1
+                return {"seen": "", "steps": ["tap 1"] if first else [], "ends": ends if first else "", "done": not first, "say": ""}
+
+        self.assertTrue(run(Phone(), Planner(), "x", log=str, guide="")["ok"])
+        return len(asked)
+
+    def test_a_switch_that_shows_the_wanted_state_ends_the_work(self):
+        self.assertEqual(self.switch("off", "on"), 1)
+        self.assertEqual(self.switch("off", "selected"), 1)
+
+    def test_without_proof_the_planner_looks_again(self):
+        self.assertEqual(self.switch("off", "off"), 2)
+        self.assertEqual(self.switch("on", "on"), 2)
+        self.assertEqual(self.switch("off", "on", ends=""), 2)
+        self.assertEqual(self.switch("off", "on", twice=True), 2)
+
+    def test_only_known_pages_of_a_released_settings_app_open(self):
+        apps, pages = {"settings": "s"}, {"display": "d"}
+        self.assertEqual(parse("open settings display", [], apps, pages), ("open", "settings display"))
+        for step, able in (("open settings secret", apps), ("open settings display; rm x", apps), ("open settings display", {"x": "x"})):
+            with self.assertRaises(ValueError, msg=step):
+                parse(step, [], able, pages)
+
+    def test_an_earlier_request_is_forgotten(self):
+        planner = SimpleNamespace(idle={"r": [{"id": 1, "clean": True}, {"id": 2, "clean": False}]})
+        unused(planner, "r")
+        self.assertEqual(planner.idle["r"], [{"id": 1, "clean": True}])
+
+    def test_a_late_or_failed_answer_is_asked_for_again(self):
+        for first in ("late", "fails"):
+            calls = []
+
+            class Planner:
+                idle = {"r": [{"id": "old"}, {"id": "new"}]}
+
+                def ask(self, *_):
+                    calls.append(1)
+                    if len(calls) == 2:
+                        return {"thread": "new"}
+                    if first == "fails":
+                        raise RuntimeError("no")
+                    time.sleep(0.2)
+                    return {"thread": "old"}
+
+            planner = Planner()
+            self.assertEqual(insist(planner, "r", [], {}, 0.05), {"thread": "new"})
+            time.sleep(0.3)
+            self.assertEqual(len(calls), 2)
+            if first == "late":
+                self.assertEqual(planner.idle["r"], [{"id": "new"}])
+
+    def test_two_failures_are_reported(self):
+        planner = SimpleNamespace(idle={}, ask=lambda *_: (_ for _ in ()).throw(RuntimeError("quota")))
+        with self.assertRaisesRegex(RuntimeError, "quota"):
+            insist(planner, "r", [], {}, 0.05)
+
+    def test_the_time_on_the_phone_goes_on(self):
+        self.assertEqual(clock_of("0+0100", 60), "Thu 01 Jan 1970 01:01:00 +0100")
+
     def test_a_private_app_is_neither_read_nor_used(self):
         sent, seen, plans = [], [], [["tap 1", "open x"], ["key enter"], ["open x"], []]
 
@@ -78,7 +157,7 @@ class Android(unittest.TestCase):
             shell = lambda self, command: ""
             send = lambda self, name, value: sent.append((name, value))
 
-            def read(self):
+            def read(self, rest=True):
                 raise Hidden("com.bank")
 
         class Planner:

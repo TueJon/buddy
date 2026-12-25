@@ -10,14 +10,16 @@ The config (mode 600) names the private address to listen on, a token and the de
 import hmac
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .android import Device, listen, run, yes
+from .android import EAR, HEARD, Device, Stop, listen, run, warm, yes
 from .codex import Codex
 
 CONFIG = Path.home() / ".config/buddy/android.json"
@@ -32,10 +34,11 @@ class Busy(Exception):
 class Work:
     """One request at a time, and what the app shows about it."""
 
-    def __init__(self, devices, codex, device=Device, hear=listen, work=run):
+    def __init__(self, devices, codex, device=Device, hear=listen, work=run, ready=warm):
         self.devices, self.codex = devices, codex
-        self.device, self.hear, self.work = device, hear, work
+        self.device, self.hear, self.work, self.ready = device, hear, work, ready
         self.lock = threading.Lock()
+        self.hands = threading.Lock()  # Android allows one screen reader at a time.
         self.cancel, self.answered = threading.Event(), threading.Event()
         self.yes, self.number = False, 0
         self.state = {"id": 0, "phase": "idle", "heard": "", "note": "", "question": "", "number": 0, "say": "", "ok": None}
@@ -49,7 +52,7 @@ class Work:
             self.cancel = threading.Event()
             self.state = {"id": self.number, "phase": "hearing", "heard": text or "", "note": "",
                           "question": "", "number": 0, "say": "", "ok": None}
-        threading.Thread(target=self.go, args=(entry, text, wav), daemon=True).start()
+        threading.Thread(target=self.turn, args=(entry, text, wav), daemon=True).start()
         return self.number
 
     def words(self, wav):
@@ -58,23 +61,44 @@ class Work:
             file.flush()
             return self.hear(self.codex, file.name)
 
+    def turn(self, *request):
+        with self.hands:  # The one before may still be letting go of the phone.
+            self.go(*request)
+
     def go(self, entry, text, wav):
         phone = None
+        # The connection takes most of a second. It is made while the recording is understood.
+        link = ThreadPoolExecutor(1)
+        joined = link.submit(self.device, entry["serial"], entry["apps"])
         try:
             text = text or self.words(wav)
             self.state["heard"] = text
             if not text:
                 return self.end(False, "Ich habe nichts verstanden.")
             self.state["phase"] = "working"
-            phone = self.device(entry["serial"], entry["apps"])
+            phone = joined.result()
             phone.wake()
             result = self.work(phone, self.codex, text, log=self.log, confirm=self.ask, cancel=self.cancel)
             self.end(result["ok"], "Gestoppt." if self.cancel.is_set() else result["say"])
         except Exception as error:  # The app must hear about every failure.
             self.end(False, f"Stopped: {error}"[:300])
         finally:
-            if phone:
+            link.shutdown()
+            if not joined.exception():
+                phone = joined.result()
                 phone.close()
+                self.ready(self.codex, phone)
+
+    def prepare(self):
+        """Before the first request: learn the phones and have the conversations ready."""
+        self.codex.warm(EAR, HEARD)
+        for entry in self.devices.values():
+            try:
+                phone = self.device(entry["serial"], entry["apps"])
+                phone.close()
+                self.ready(self.codex, phone)
+            except (Stop, OSError, subprocess.TimeoutExpired):
+                pass  # A phone that is away now is connected when it is asked for.
 
     def end(self, ok, say):
         self.state.update(phase="done", ok=ok, say=say, question="")
@@ -178,6 +202,7 @@ def main():
     codex.open()
     work = Work(config["devices"], codex)
     server = ThreadingHTTPServer((config["bind"], config["port"]), handler(work, config["token"]))
+    work.prepare()
     print("ready", flush=True)
     try:
         server.serve_forever()

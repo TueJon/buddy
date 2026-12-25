@@ -20,6 +20,16 @@ Say or type a request on the phone, Buddy works the phone. Not ready for everybo
 2. Write `~/.config/buddy/android.json` (mode 600), see the top of `buddy/android_server.py`, and start `python -m buddy.android_server`.
 3. In the app tap Verbindung and enter address and token.
 
+## Speed
+
+- Pages of the settings app open directly (`PAGES`), only those the phone has.
+- When a tap completes the request, the planner names the state the element must then show. The host checks it on the element and ends without another answer.
+- The connection to the phone is made while the recording is understood, and a fresh conversation waits for each request.
+- An answer that takes more than 4 seconds is asked for a second time, the first one that comes counts.
+- Taps go through the open screen reader.
+
+`python -m tests.android_speed SERIAL OUT.jsonl` shows where the time goes, with harmless tasks on a real phone.
+
 ## Tests
 
 `python -m unittest tests.test_android tests.test_android_server` needs no device. `tests/android_life.py` speaks everyday requests with synthetic voices and lets them run on emulators with invented contacts, `learn` improves `buddy/android_guide.txt` and keeps a change only if training and held-out tasks both stay as good. `tests/hear.py` compares what recognizers hear.

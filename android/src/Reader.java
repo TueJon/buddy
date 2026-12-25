@@ -6,7 +6,7 @@ import java.nio.charset.StandardCharsets;
 import org.xmlpull.v1.XmlSerializer;
 
 /**
- * An empty line prints the active window as one line of XML. "text BASE64" puts UTF-8 text into the focused
+ * An empty line prints the active window as one line of XML once it rests, "now" prints it at once. "tap X Y" taps. "text BASE64" puts UTF-8 text into the focused
  * field, which also covers umlauts that "input text" cannot type. "enter" presses the enter key of the keyboard there. Runs as shell, nothing is installed.
  */
 public final class Reader {
@@ -30,7 +30,12 @@ public final class Reader {
                 out.println(sent ? "ok" : "no");
                 continue;
             }
-            try { ui.waitForIdle(200, 1500); } catch (java.util.concurrent.TimeoutException busy) { }
+            if (line.startsWith("tap ")) {
+                String[] at = line.split(" ");
+                out.println(tap(ui, Float.parseFloat(at[1]), Float.parseFloat(at[2])) ? "ok" : "no");
+                continue;
+            }
+            if (!line.equals("now")) try { ui.waitForIdle(200, 1500); } catch (java.util.concurrent.TimeoutException busy) { }
             ui.clearCache();
             AccessibilityNodeInfo root = ui.getRootInActiveWindow();
             StringWriter text = new StringWriter();
@@ -44,6 +49,19 @@ public final class Reader {
         }
         type.getMethod("disconnect").invoke(shell);
         System.exit(0);
+    }
+
+    static boolean tap(UiAutomation ui, float x, float y) {
+        long down = android.os.SystemClock.uptimeMillis();
+        boolean ok = true;
+        for (int action : new int[] {android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP}) {
+            if (action == android.view.MotionEvent.ACTION_UP) android.os.SystemClock.sleep(40);
+            android.view.MotionEvent e = android.view.MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), action, x, y, 0);
+            e.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+            ok &= ui.injectInputEvent(e, true);
+            e.recycle();
+        }
+        return ok;
     }
 
     static boolean fill(UiAutomation ui, String code) {

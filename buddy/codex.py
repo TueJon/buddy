@@ -157,6 +157,7 @@ class Codex:
                 thread = self.thread(role)
                 text = [{"type": "text", "text": "Nothing was said yet."}]
                 self.turn(thread, text, schema)
+                thread["clean"] = True  # It has not heard a request yet.
                 self.idle[role].append(thread)
             except (OSError, RuntimeError, TimeoutError, ValueError):
                 pass  # The next real call starts its own thread and reports a failure.
@@ -171,6 +172,7 @@ class Codex:
             thread = self.idle[role].pop()
         except IndexError:
             thread = self.thread(role)
+        thread["clean"] = False
         text, usage = self.turn(thread, content, schema)
         if thread["used"] < TURNS:
             self.idle[role].append(thread)
