@@ -115,7 +115,7 @@ class Events(unittest.TestCase):
 
     def test_debug_mode_keeps_every_monitor_that_was_sent(self):
         import base64
-        from types import SimpleNamespace
+        from unittest.mock import Mock
 
         from buddy import report
         from buddy.debug import Trace, watch
@@ -128,8 +128,8 @@ class Events(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             trace = Trace(Path(folder))
-            provider = SimpleNamespace(planner="codex", listener="off", sharp=True, plan=plan, hear=None,
-                                       request=lambda _r: {"model": "m", "instructions": "Rules", "input": [{"content": [{"text": ""}]}]})
+            provider = Mock(planner="codex", listener="off", sharp=True, plan=plan,
+                            request=lambda _r: {"model": "m", "instructions": "Rules", "input": [{"content": [{"text": ""}]}]})
             watch(provider, trace)
             request = {"id": "plan1"}
             provider.plan(request)
