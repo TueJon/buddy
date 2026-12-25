@@ -3,14 +3,16 @@ const fs=require('fs'),assert=require('assert'); let ch;
 global.RTCPeerConnection=class{createDataChannel(){return ch={readyState:'open',out:[],send(x){this.out.push(JSON.parse(x))}}}addTrack(){}addTransceiver(){}createOffer(){}setLocalDescription(){this.localDescription={sdp:''}}setRemoteDescription(){}close(){}};
 global.MediaStream=class{}; global.WebSocket=class{send(){}close(){}};
 const make=eval(fs.readFileSync('buddy/providers/eager.js','utf8')); const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function run(script,body,cfg={},ear=null){const calls=[],reqs=[],errs=[],halts=[],looks=[],locks=[],stamps=[];let a;const media={audio:{},video:{},play(){},offer:async()=>'',snapshot:()=>'x',closeup:cfg.closeup||((...at)=>at.join()),tell:(text,lock)=>locks.push(lock),look:async q=>{looks.push(q);await sleep(30);return {text:'Eintrag',readable:true,kind:'entry',effect:'local',dialog:false,...await (typeof cfg.look==='function'?cfg.look(q,looks.length):cfg.look)}},corrected:()=>-Infinity,ear:()=>({blocks:ear?.blocks||[],wav:()=>''}),hear:ear&&(async()=>({input_tokens:0,output_tokens:0,...ear.says})),plan:async q=>{reqs.push(q);await sleep(60);return {steps:[],say:'',seen:'',aim:'',on:'Eintrag',effect:'local',confirmed:false,scope:'application',...script(q,reqs.length)}}};
+async function run(script,body,cfg={},ear=null){const calls=[],reqs=[],errs=[],halts=[],looks=[],locks=[],stamps=[];let a;const media={audio:{},video:{},play(){},offer:async()=>'',snapshot:()=>'x',closeup:cfg.closeup||((...at)=>at.map(v=>typeof v==='number'?Math.floor(v):v).join()),tell:(text,lock)=>locks.push(lock),look:async q=>{looks.push(q);await sleep(30);return {text:'Eintrag',readable:true,kind:'entry',effect:'local',dialog:false,...await (typeof cfg.look==='function'?cfg.look(q,looks.length):cfg.look)}},corrected:()=>-Infinity,ear:()=>({blocks:ear?.blocks||[],wav:()=>''}),hear:ear&&(async()=>({input_tokens:0,output_tokens:0,...ear.says})),plan:async q=>{reqs.push(q);await sleep(60);return {steps:[],say:'',seen:'',aim:'',on:'Eintrag',effect:'local',confirmed:false,scope:'application',...script(q,reqs.length)}}};
  a=make({pause:150,gap:40,...cfg},media,(t,d)=>{if(t==='call'){calls.push(d.args.steps);stamps.push(d.stamps);setTimeout(()=>a.result(d,{state:'sent'}),20)}if(t==='halt')halts.push(d.heard);if(t==='error')errs.push(d)});const line=ch;await a.open();
  const say=t=>line.onmessage({data:JSON.stringify({type:'session.input_transcript.delta',delta:t})});await body(say,a);a.close();return{calls,reqs,errs,halts,looks,locks,stamps,told:line.out.filter(m=>m.type==='session.commentary.append').map(m=>m.content)}}
 // Steps that reach others, approve, buy or delete wait for a yes, whatever the planner says about them.
-async function safe(){
+// With a sharp picture the same steps have positions with decimals.
+async function safe(sharp){
+ const placed=answer=>answer.steps?{...answer,steps:answer.steps.map(s=>/^(?:click|double) \d+ \d+$|^drag(?: \d+){4}$/.test(s)?s.replace(/ \d+/g,'$&.25'):s)}:answer;
  const acted=q=>q.story.filter(x=>x[0]==='input'&&/sent$/.test(x[1])).length;
  const once=answer=>q=>acted(q)?{}:answer, click=on=>once({steps:['click 9 9'],on});
- const jobs=[], failed=[], test=(name,script,talk,cfg,check)=>jobs.push(run(script,talk,cfg).then(r=>{try{check(r)}catch(e){failed.push(name);console.error(name+':',e.message.split('\n')[0],JSON.stringify({calls:r.calls,told:r.told,looks:r.looks.length}))}}));
+ const jobs=[], failed=[], test=(name,script,talk,cfg,check)=>jobs.push(run(sharp?(...q)=>placed(script(...q)):script,talk,{...cfg,sharp}).then(r=>{try{check(r)}catch(e){failed.push(name);console.error((sharp?'sharp, ':'')+name+':',e.message.split('\n')[0],JSON.stringify({calls:r.calls,told:r.told,looks:r.looks.length}))}}));
  const speak=(...parts)=>async say=>{for(const p of parts){say(p);await sleep(600)}};
  const held=(name,script,words,lock,cfg={},looks)=>test(name,script,speak(words),{voice:true,...cfg},r=>{assert.deepEqual(r.calls,[]);assert.equal(r.told.length,1);assert.match(r.told[0],QUESTIONS[lock]);if(looks!==undefined)assert.equal(r.looks.length>0,looks)});
  const runs=(name,script,words,cfg={},looks=0)=>test(name,script,speak(words),cfg,r=>{assert.equal(r.calls.length,1);assert.deepEqual(r.told,[]);if(looks!==null)assert.equal(r.looks.length,looks)});
@@ -19,6 +21,7 @@ async function safe(){
  for(const [on,lock] of [['Senden','reaches_people'],['Send message','reaches_people'],['Veröffentlichen','reaches_people'],['Create pull request','reaches_people'],['Approve','approves'],['Squash and merge','approves'],['Freigeben','approves'],['Jetzt kaufen','buys'],['Zahlungspflichtig bestellen','buys'],['Place order','buys'],['Löschen','deletes'],['Delete group','deletes'],['Endgültig löschen','deletes'],['Nicht speichern','deletes']]) held(on,click(on),'mach weiter',lock);
  // Words and icons that can mean anything get the second look.
  for(const [on,seen,lock] of [['OK',{text:'OK',kind:'button',effect:'deletes'},'deletes'],['Weiter',{text:'Weiter',kind:'button',effect:'buys'},'buys'],['[paper plane]',{text:'',kind:'button',effect:'reaches_people'},'reaches_people'],['[trash can icon]',{text:'',kind:'button',effect:'deletes'},'deletes'],['?',{text:'Merge',kind:'button',effect:'local'},'approves'],['',{text:'Bestätigen',kind:'button',effect:'unclear'},'unclear']]) held('look '+on,click(on),'mach weiter',lock,{look:seen},true);
+ test('the look is at the target',click('OK'),speak('mach weiter'),{look:{text:'OK',kind:'button',effect:'local'}},r=>assert.deepEqual(r.looks.map(q=>[q.ring,q.image]),[[true,'9,9,false']]));
  // The planner misreads the button or aims at its neighbour. After a word about something final each click is checked.
  held('misread',click('Entwurf'),'schick das ab','reaches_people',{look:{text:'Senden',kind:'button',effect:'reaches_people'}},true);
  held('admits it',once({steps:['click 9 9'],on:'Archiv',seen:'Die Schrift ist zu klein und unscharf'}),'das da','deletes',{look:{text:'Löschen',kind:'button',effect:'deletes'}},true);
@@ -106,7 +109,7 @@ async function safe(){
  jobs.push((async()=>{const ear={blocks:[],says:{heard:'schick ihm das ab',intent:'go'}};const r=await run(click('Senden'),async say=>{say('schick im das app');for(let i=0;i<4;i++)ear.blocks.push({at:performance.now()-300+i*100,loud:true});await sleep(900)},{hush:300,...mail},ear);assert(r.reqs.at(-1).story.some(x=>x[0]==='ear'));assert.deepEqual(r.calls,[],'late words of the order')})());
  await Promise.all(jobs); assert.deepEqual(failed,[]);
 }
-Promise.all([safe(),(async()=>{
+Promise.all([safe(false),safe(true),(async()=>{
  const send=q=>{const s=JSON.stringify(q.story);return q.story.some(x=>x[0]==='input'&&/enter.*sent/.test(x[1]))?{}:{steps:['key enter'],effect:'reaches_people',confirmed:true,say:'An Anna schicken?'}};
  let r=await run(send,async say=>{say('schick ihm das');await sleep(600)}); assert.deepEqual(r.calls,[]); assert.deepEqual(r.told,['An Anna schicken?']);
  r=await run(send,async say=>{say('schick ihm das');await sleep(500);say(' ja');await sleep(500)}); assert.deepEqual(r.calls,[['key enter']]);
