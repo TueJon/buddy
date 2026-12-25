@@ -21,7 +21,7 @@
   let draft = "";
   // How often the same input was sent since the last new words.
   const sent = new Map();
-  const signature = steps => steps.join(";").replace(/\d+/gu, n => Math.round(n / 20));
+  const signature = steps => steps.join(";").replace(/\d+(?:\.\d+)?/gu, n => Math.round(n / 20));
   const meter = {seconds:null, input_tokens:0, cached_tokens:0, output_tokens:0, plans:0};
   const bill = () => emit("usage", {total:meter.input_tokens + meter.output_tokens, meter:{...meter}});
   function note(kind, text) {
@@ -118,7 +118,7 @@
     emit("begin", {response, picture:true});
     let answer;
     try {
-      answer = await media.plan({id:response, story:story.map(({kind, text}) => [kind, text]), speaking, draft, image:media.snapshot(400000)});
+      answer = await media.plan({id:response, story:story.map(({kind, text}) => [kind, text]), speaking, draft, image:config.sharp ? null : media.snapshot(400000)});
     } catch (e) {
       flying--;
       planned = -1;
@@ -135,6 +135,8 @@
     bill();
     if (closed || stale) return;
     newest = number;
+    // The steps did not fit the pictures of the monitors.
+    if (answer.refused) return refuse(answer.steps, answer.refused);
     // Words that arrived meanwhile can answer or change what would be said or sent.
     const current = version === seen;
     if (answer.say && !answer.steps?.length) {

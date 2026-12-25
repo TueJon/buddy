@@ -14,6 +14,11 @@ tool["description"] = (
 tool["parameters"]["properties"]["steps"]["items"] = {"type": "string"}
 
 
+def spot(text):
+    """A position in the video. Those on a large monitor come with decimals."""
+    return float(text) if "." in text else int(text)
+
+
 def expand(request, *, native=False, every=True):
     """``every`` allows all keys of a keyboard on the real desktop, else only the short list."""
     steps = request["steps"]
@@ -29,15 +34,15 @@ def expand(request, *, native=False, every=True):
             if not native or not (every or value.lower() in SHORTCUTS):
                 raise ValueError
         if native and kind == "scroll":
-            x, y, n = map(int, value.split())
-            step = {"kind": kind, "x": x, "y": y, "steps": n}
+            x, y, n = value.split()
+            step = {"kind": kind, "x": spot(x), "y": spot(y), "steps": int(n)}
         elif native and kind == "erase":
             step = {"kind": kind, "steps": int(value)}
         elif kind in ("click", "double") or (native and kind == "rightclick"):
             x, y = value.split()
-            step = {"kind": kind, "x": int(x), "y": int(y)}
+            step = {"kind": kind, "x": spot(x), "y": spot(y)}
         elif kind == "drag":
-            x, y, x2, y2 = map(int, value.split())
+            x, y, x2, y2 = map(spot, value.split())
             step = {"kind": kind, "x": x, "y": y, "x2": x2, "y2": y2}
         elif kind in ("type", "key"):
             step = {"kind": kind, "text": value}

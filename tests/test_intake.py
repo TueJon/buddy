@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import shutil
@@ -10,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from buddy.intake import operate
-from buddy.monitors import Tile
+from buddy.monitors import Tile, locate
 from buddy.providers import KEYS, Eager, Gemini, Hosted, script
 from tests.voice import classify
 
@@ -93,6 +94,26 @@ class Intake(unittest.TestCase):
         self.tell({"interrupt": 1})
         self.assertEqual(self.wait(1)[0]["reason"], "interrupted by user")
         self.assertFalse(self.pressed()[-1][-1])
+
+    def test_a_drag_to_another_monitor_goes_over_the_desktop(self):
+        self.desktop.tiles = [
+            Tile(n, 1920, 1080, 720 * (n % 2), 404 * (n // 2), 720, 404, 1920 * n) for n in range(3)
+        ]
+        drag = {"kind": "drag", "x": 1400.5, "y": 200.25, "x2": 30, "y2": 600}
+        self.tell({"steps": [drag], "epoch": 0, "id": 1})
+        self.assertEqual(self.wait(1)[0]["state"], "dispatched")
+        moves = [e for e in self.desktop.log if e[0] == "NotifyPointerMotionAbsolute"]
+        # In the video the third monitor lies below the first. The straight way would cross both.
+        found = [locate(self.desktop.tiles, *e[1:])[0] for e in moves]
+        self.assertEqual(found, [1] * 7 + [2] * 6)
+        self.assertEqual((moves[0][1:], moves[-1][1:]), ((1400.5, 200.25), (30, 600)))
+
+    def test_pictures_are_asked_for_beside_the_input(self):
+        asked = []
+        desktop = Desktop()
+        lines = b"".join(json.dumps(v).encode() + b"\n" for v in ({"stills": 1, "have": {}}, "stop"))
+        operate(desktop, None, 0, stream=io.BytesIO(lines), emit=self.emit, stills=asked.append)
+        self.assertEqual((asked, self.replies), ([{"stills": 1, "have": {}}], []))
 
     def test_queue_behind_a_correction_never_runs(self):
         self.tell(

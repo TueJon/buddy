@@ -195,13 +195,39 @@ async (params, adapter, speech) => {
     return "There was no picture of that monitor when you chose the target. Look at it now, then decide again.";
   }
   // The worker moves a drag in twelve steps, and each of them reaches what lies there.
-  const path = (x, y, x2 = x, y2 = y) => Array.from({length:13}, (_, i) => [x + (x2 - x) * i / 12, y + (y2 - y) * i / 12]);
+  // Between two monitors it goes the straight way over the desktop, as `monitors.route` does.
+  function path(x, y, x2 = x, y2 = y) {
+    const straight = Array.from({length:13}, (_, i) => [x + (x2 - x) * i / 12, y + (y2 - y) * i / 12]);
+    const find = (a, b) => tiles.findIndex(([l, t, w, h]) => a >= l && a < l + w && b >= t && b < t + h);
+    const from = find(x, y), to = find(x2, y2), places = params.places;
+    if (!places || from < 0 || to < 0 || from === to) return straight;
+    // Places that overlap are not known, so there is no way over the desktop.
+    const [a, b] = [places[from], places[to]];
+    if ([0, 1].every(k => Math.max(a[k], b[k]) < Math.min(a[k] + a[k + 2], b[k] + b[k + 2]))) return straight;
+    const lies = (i, a, b) => {
+      const [l, t, w, h] = tiles[i], [left, top, width, height] = places[i];
+      return [left + (a - l) * width / w, top + (b - t) * height / h];
+    };
+    const start = lies(from, x, y), end = lies(to, x2, y2);
+    return straight.map((point, i) => {
+      if (i === 0 || i === 12) return point;
+      const at = [0, 1].map(k => start[k] + (end[k] - start[k]) * i / 12);
+      let best = null;
+      for (const [n, [left, top, width, height]] of places.entries()) {
+        const a = Math.min(Math.max(at[0], left), left + width - 1), b = Math.min(Math.max(at[1], top), top + height - 1);
+        const far = Math.hypot(a - at[0], b - at[1]);
+        if (!best || far < best.far) best = {n, a, b, far};
+      }
+      const [l, t, w, h] = tiles[best.n], [left, top, width, height] = places[best.n];
+      return [l + (best.a - left) * w / width, t + (best.b - top) * h / height];
+    });
+  }
 
   // Which response saw which frames. Calls without a response use their arrival.
   const responses = new Map();
   let doubted = null;
   function aim(step, seen) {
-    const match = /^(click|double|rightclick|scroll|drag)\s+(\d+)\s+(\d+)(.*)$/.exec(step);
+    const match = /^(click|double|rightclick|scroll|drag)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)(.*)$/.exec(step);
     if (!match || (params.targeting ?? "follow") === "none") return {step};
     const x = Number(match[2]) >> 1, y = Number(match[3]) >> 1;
     if (!inside(x, y)) return {step};
@@ -268,7 +294,9 @@ async (params, adapter, speech) => {
     const moved = [px - Number(match[2]), py - Number(match[3])];
     if (Math.hypot(...moved) < 3) return {step, why};
     stats.retargeted++;
-    return {step:`${match[1]} ${px} ${py}${match[4]}`, moved, why};
+    // Positions that came with decimals keep them.
+    const digits = match[2].split(".")[1]?.length || 0;
+    return {step:`${match[1]} ${px.toFixed(digits)} ${py.toFixed(digits)}${match[4]}`, moved, why};
   }
 
   // Speech and human control --------------------------------------------
@@ -388,7 +416,7 @@ async (params, adapter, speech) => {
   let superseded = null;
   function place(c) {
     const step = c.args.steps.find(s => s !== "wait");
-    const at = step && /^(?:click|double|rightclick|scroll|drag)\s+(\d+)\s+(\d+)/.exec(project(step));
+    const at = step && /^(?:click|double|rightclick|scroll|drag)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)/.exec(project(step));
     return at ? [Number(at[1]), Number(at[2])] : step;
   }
   const same = (a, b) => Array.isArray(a) && Array.isArray(b) ? Math.hypot(a[0] - b[0], a[1] - b[1]) < 24 : a === b;
@@ -446,7 +474,7 @@ async (params, adapter, speech) => {
       stats.late++;
       return refuse(c, "The user just corrected this step. Repeat it only if the newest request asks for it.", false);
     }
-    if (c.args.steps.some(s => POINTER.test(s) && !EXACT.test(s)))
+    if (c.args.steps.some(s => POINTER.test(s) && !exact(s)))
       return refuse(c, "Unsupported input or coordinates.", false);
     recent.push({at:now(), place:target});
     if (recent.length > 8) recent.shift();
@@ -459,6 +487,9 @@ async (params, adapter, speech) => {
   // The worker is more lenient about spelling and would press unconverted numbers.
   const POINTER = /^\s*(?:click|double|rightclick|scroll|drag)(?!\p{L})/iu;
   const EXACT = /^(?:(?:click|double|rightclick)(?: \d+){2}|scroll(?: \d+){2} -?\d+|drag(?: \d+){4})$/;
+  // Only positions that Buddy itself took from a sharp picture have decimals, always two.
+  const PLACED = /^(?:(?:click|double|rightclick)(?: \d+\.\d\d){2}|scroll(?: \d+\.\d\d){2} -?\d+|drag(?: \d+\.\d\d){4})$/;
+  const exact = s => (params.provider?.sharp ? PLACED : EXACT).test(s);
   function project(step) {
     if (!adapter.grid) return step;
     const match = /^(click|double|rightclick|scroll|drag)((?:\s+-?\d+)+)$/.exec(step);

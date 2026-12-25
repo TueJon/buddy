@@ -74,6 +74,49 @@ def project(tiles, places, box):
     return parts
 
 
+def route(tiles, step):
+    """The thirteen points of a drag, in positions of the video.
+
+    Between two monitors it goes the straight way over the desktop. The straight way over the
+    video would cross its black margins, or a monitor that has nothing to do with it.
+    """
+    x, y, x2, y2 = (step[k] for k in ("x", "y", "x2", "y2"))
+    straight = [(x + (x2 - x) * i / 12, y + (y2 - y) * i / 12) for i in range(13)]
+
+    def find(a, b):
+        return next((t for t in tiles if t.x <= a < t.x + t.w and t.y <= b < t.y + t.h), None)
+
+    def lies(t, a, b):
+        return t.left + (a - t.x) * t.width / t.w, t.top + (b - t.y) * t.height / t.h
+
+    start, end = find(x, y), find(x2, y2)
+    if not start or not end or start is end:
+        return straight
+    if (
+        max(start.left, end.left) < min(start.left + start.width, end.left + end.width)
+        and max(start.top, end.top) < min(start.top + start.height, end.top + end.height)
+    ):
+        return straight  # Their places are not known, so there is no way over the desktop.
+    (ax, ay), (bx, by) = lies(start, x, y), lies(end, x2, y2)
+    points = [straight[0]]
+    for i in range(1, 12):
+        px, py = ax + (bx - ax) * i / 12, ay + (by - ay) * i / 12
+        # A point between the monitors moves to the nearest one.
+        _, t, px, py = min(
+            (
+                (math.hypot(a - px, b - py), t, a, b)
+                for t in tiles
+                for a in [min(max(px, t.left), t.left + t.width - 1)]
+                for b in [min(max(py, t.top), t.top + t.height - 1)]
+            ),
+            key=lambda found: found[0],
+        )
+        points.append(
+            (t.x + (px - t.left) * t.w / t.width, t.y + (py - t.top) * t.h / t.height)
+        )
+    return [*points, straight[12]]
+
+
 def check_targets(tiles, steps, missing=()):
     """Refuse positions outside the monitors, and those on a monitor without a picture."""
     for s in steps:
@@ -81,10 +124,7 @@ def check_targets(tiles, steps, missing=()):
             continue
         points = [(s["x"], s["y"])]
         if s["kind"] == "drag":
-            dx, dy = s["x2"] - s["x"], s["y2"] - s["y"]
-            points += [
-                (s["x"] + dx * i / 12, s["y"] + dy * i / 12) for i in range(1, 13)
-            ]
+            points = route([*tiles, *missing], s)
         for x, y in points:
             try:
                 locate(tiles, x, y)

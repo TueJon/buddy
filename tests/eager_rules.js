@@ -32,4 +32,9 @@ async function run(script,body,cfg={},ear=null){const calls=[],reqs=[],errs=[],h
  r=await run(q=>q.story.some(x=>x[0]==='user'&&x[1].endsWith('ja'))?{steps:['click 9 9'],effect:'deletes',confirmed:true}:{steps:['key enter'],effect:'reaches_people',say:'Schicken?'},async say=>{say('schick das');await sleep(500);say(' ja');await sleep(500)}); assert.deepEqual(r.calls,[]); assert.deepEqual(r.told,['Schicken?','Soll ich das wirklich löschen?']);
  r=await run(q=>({steps:['key enter'],effect:'reaches_people'}),async say=>{say('send it');await sleep(500)},{language:'en'}); assert.deepEqual(r.told,['Shall I send it like this?']);
  r=await run(del,async (say,a)=>{a.say('lösch die Gruppe');await sleep(500);a.say('ja');await sleep(500)}); assert.deepEqual(r.calls,[['click 9 9']]); assert.equal(r.reqs.at(-1).story.filter(x=>x[0]==='user').at(-1)[1].trim(),'ja');
+ // With a sharp picture of each monitor the small one stays at home. Steps that fit no monitor go back with the reason, not to the desktop.
+ r=await run((q,n)=>n===1?{steps:['click 7 1 1'],refused:'There is no monitor 7'}:q.story.some(x=>x[0]==='input'&&/sent$/.test(x[1]))?{}:{steps:['click 700.12 20.50']},async say=>{say('geh');await sleep(700)},{sharp:true});
+ assert.deepEqual(r.calls,[['click 700.12 20.50']]); assert.equal(r.reqs[0].image,null); assert(r.reqs[1].story.some(x=>x[1]==='click 7 1 1 -> refused: There is no monitor 7'),JSON.stringify(r.reqs[1].story));
+ r=await run((q,n)=>({steps:[`click 700.${10+n} 20.50`]}),async say=>{say('geh');await sleep(900)},{sharp:true}); assert.equal(r.calls.length,2);
+ r=await run(()=>({}),async say=>{say('geh');await sleep(300)}); assert.equal(r.reqs[0].image,'x');
  console.log('adapter ok');process.exit(0)})().catch(e=>{console.error(e);process.exit(1)});

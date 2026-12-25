@@ -73,8 +73,20 @@ def model_row(note, verdict):
     if answer.get("steps"):
         text += f"<div class=words>{escape(' → '.join(answer['steps']))}</div>"
     text += details("Text it got", note.get("sent") or "") + details("Full answer", pretty(answer))
-    picture = f'<a href="{file}" target=_blank><img loading=lazy src="{file}" alt="Picture sent with {name}"></a>' if file else "<div class=dim>No picture</div>"
-    return "plan", "Planner", f"{picture}<div>{text}</div>"
+    files = [(file, "")] if file else []
+    for shown in note.get("pictures") or []:
+        size = f"Monitor {shown['monitor']}, {shown['width']}x{shown['height']}"
+        files.append((f"models/{shown['file']}", size))
+    pictures = "".join(
+        f'<a href="{path}" target=_blank><img loading=lazy src="{path}" alt="Picture sent with {name}"></a>'
+        + (f"<div class=dim>{size}</div>" if size else "")
+        for path, size in files
+    )
+    if len(files) > 1 or files and files[0][1]:
+        pictures = f"<div>{pictures}</div>"
+    none = "No new picture" if "pictures" in note else "No picture"
+    pictures = pictures or f"<div class=dim>{none}</div>"
+    return "plan", "Planner", f"{pictures}<div>{text}</div>"
 
 
 def rows(folder, events):

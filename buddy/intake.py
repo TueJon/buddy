@@ -15,8 +15,9 @@ import json
 import queue
 import threading
 import time
+from functools import partial
 
-from .monitors import check_targets
+from .monitors import check_targets, route
 from .unseen import Unseen, check_keyboard
 from .visual import PAUSE, perform, repeated, validate
 
@@ -124,7 +125,9 @@ def operate(desktop, table, limit, *, stream, emit, closed_errors=(), stills=Non
                 desktop.send(method, pattern, args, interrupted=token)
 
             before, aimed = aimed, 0  # Until every step has run.
-            n = perform(batch, send, token, keymap=table)
+            n = perform(
+                batch, send, token, keymap=table, route=partial(route, [*desktop.tiles, *missing])
+            )
             if any(step["kind"] != "wait" for step in steps):
                 previous = batch
                 aimed = time.monotonic() + AIMED if after else 0

@@ -511,6 +511,18 @@ msgstr "Codex ist nicht angemeldet. Führ „codex login“ in einem Terminal au
 msgid "Intelligence"
 msgstr "Intelligenz"
 
+msgid "Picture of the screens"
+msgstr "Bild der Bildschirme"
+
+msgid "One sharp picture per screen"
+msgstr "Ein scharfes Bild je Bildschirm"
+
+msgid "One small picture of all screens"
+msgstr "Ein kleines Bild aller Bildschirme"
+
+msgid "Sharp pictures need the ChatGPT plan"
+msgstr "Scharfe Bilder brauchen das ChatGPT-Abo"
+
 msgid "Second listen"
 msgstr "Zweites Hinhören"
 

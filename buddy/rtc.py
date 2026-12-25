@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .compact import expand
 from .providers import KEYS, script
+from .sharp import Camera
 from .visual import SESSION
 
 
@@ -207,7 +208,7 @@ async def run(
             start_new_session=bool(local),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
-            limit=4000000,
+            limit=16_000_000,
             env=env,
         )
         reply = expected = None
@@ -278,23 +279,50 @@ async def run(
                 trace.event("delivered", {"state": result.get("state")})
             return result
 
+        def order(request):
+            """Ask the capture for still pictures. Comes from the thread of the planner."""
+            line = (json.dumps(request) + "\n").encode()
+
+            def write():
+                if not proc.stdin.is_closing():
+                    with suppress(ConnectionError):
+                        proc.stdin.write(line)
+
+            loop.call_soon_threadsafe(write)
+
+        loop = asyncio.get_running_loop()
+        camera = Camera(order)
+        # What the worker said before the page could show it.
+        early = []
+
+        async def handle(data):
+            if "v" in data:
+                await page.evaluate("d=>window.push(d)", data)
+            elif "missing" in data:
+                if trace:
+                    trace.event("screens", data)
+            elif "input_event" in data and trace:
+                trace.event("input", data["input_event"], data["at"])
+            elif (
+                "state" in data
+                and reply
+                and not reply.done()
+                and data.pop("id", expected) == expected
+            ):
+                reply.set_result(data)
+
         async def read():
-            while line := await proc.stdout.readline():
-                data = json.loads(line)
-                if "v" in data:
-                    await page.evaluate("d=>window.push(d)", data)
-                elif "missing" in data:
-                    if trace:
-                        trace.event("screens", data)
-                elif "input_event" in data and trace:
-                    trace.event("input", data["input_event"], data["at"])
-                elif (
-                    "state" in data
-                    and reply
-                    and not reply.done()
-                    and data.pop("id", expected) == expected
-                ):
-                    reply.set_result(data)
+            try:
+                while line := await proc.stdout.readline():
+                    data = json.loads(line)
+                    if "still" in data:
+                        camera.take(data)
+                    elif early is None:
+                        await handle(data)
+                    else:
+                        early.append(data)
+            finally:
+                camera.close()
 
         await page.expose_function("revoke", revoke)
         await page.expose_function("interruptInput", interrupt_input)
@@ -316,6 +344,7 @@ async def run(
                 "tell", lambda text: asyncio.to_thread(provider.tell, text)
             )
         reader = None
+        shown = False
         try:
             raw = await asyncio.wait_for(proc.stdout.readline(), 100 if local else 8)
             if not raw:
@@ -336,6 +365,16 @@ async def run(
             if trace:
                 trace.event("desktop", ready)
                 await trace.attach(page)
+            reader = asyncio.create_task(read())
+            if sharp := getattr(provider, "sharp", None):
+                # Without still pictures the planner sees the video, as it always did.
+                if not (
+                    ready.get("stills")
+                    and await asyncio.to_thread(sharp.start, ready, camera)
+                ):
+                    provider.sharp = None
+                if trace:
+                    trace.event("stills", bool(provider.sharp))
             if local:
                 from .local import configuration
 
@@ -360,6 +399,7 @@ async def run(
                     "baseline": baseline,
                     "local": bool(local),
                     "tiles": ready.get("tiles"),
+                    "places": ready.get("places"),
                     "missing": ready.get("missing", []),
                     "height": ready.get("height", 900),
                     "mask": local.mask(ready) if hasattr(local, "mask") else None,
@@ -367,7 +407,10 @@ async def run(
                     "batches": local.batches if local else 6,
                 },
             )
-            reader = asyncio.create_task(read())
+            shown = True
+            while early:
+                await handle(early.pop(0))
+            early = None
             cycles = count() if local else range(240 if microphone or task else 140)
             reason = "finished"
             started = asyncio.get_running_loop().time()
@@ -437,7 +480,7 @@ async def run(
                     with suppress(OSError):
                         trace.event("flush.error", type(error).__name__)
                     print("Debug-Aufnahme eventuell unvollständig.", flush=True)
-            if local and proc.returncode is None and reader is None:
+            if local and proc.returncode is None and not shown:
                 with suppress(ProcessLookupError):
                     proc.terminate()
             try:

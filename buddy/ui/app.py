@@ -39,6 +39,7 @@ INTERFACE = """<node><interface name="at.jonastuechler.Buddy1">
   <method name="Say"><arg name="text" type="s" direction="in"/></method>
   <method name="Typing"><arg name="on" type="b" direction="in"/></method>
   <method name="Cover"><arg name="box" type="ai" direction="in"/></method>
+  <method name="Pointer"><arg name="at" type="ai" direction="in"/></method>
   <method name="Remember"><arg name="monitors" type="s" direction="in"/><arg name="place" type="ai" direction="in"/></method>
   <signal name="Status"><arg type="s"/></signal>
   <signal name="Level"><arg type="d"/></signal>
@@ -275,6 +276,8 @@ class Application(Adw.Application):
         elif method == "Cover":
             box = params.unpack()[0]
             self.buddy.covering(box if len(box) == 4 else None)
+        elif method == "Pointer":
+            self.buddy.pointing(params.unpack()[0])
         elif method == "Remember":
             monitors, place = params.unpack()
             places = {k: v for k, v in self.settings["places"].items() if k != monitors}

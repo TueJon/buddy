@@ -177,7 +177,7 @@ def validate(batch):
             if kind == "drag":
                 bounds.extend([("x2", 1440), ("y2", 900)])
             for name, limit in bounds:
-                if type(s[name]) is not int or not 0 <= s[name] < limit:
+                if type(s[name]) not in (int, float) or not 0 <= s[name] < limit:
                     raise ValueError
         elif kind == "type":
             if (
@@ -200,7 +200,9 @@ def validate(batch):
     return steps
 
 
-def perform(batch, send, cancel, *, keymap=None):
+def perform(batch, send, cancel, *, keymap=None, route=None):
+    """``route`` gives the thirteen points of a drag. Without it a drag is straight."""
+
     def guard():
         if cancel.is_set():
             raise PermissionError
@@ -268,14 +270,15 @@ def perform(batch, send, cancel, *, keymap=None):
             cancel.wait(0.025)
             if kind == "drag":
                 guard()
+                points = route(s) if route else [
+                    tuple(s[k] + (s[k + "2"] - s[k]) * i / 12 for k in ("x", "y"))
+                    for i in range(13)
+                ]
                 try:
                     send("NotifyPointerButton", "(ib)", (272, True))
-                    for i in range(1, 13):
+                    for point in points[1:]:
                         cancel.wait(0.012)
                         guard()
-                        point = tuple(
-                            s[k] + (s[k + "2"] - s[k]) * i / 12 for k in ("x", "y")
-                        )
                         send("NotifyPointerMotionAbsolute", "(sdd)", point)
                     cancel.wait(0.025)
                 finally:

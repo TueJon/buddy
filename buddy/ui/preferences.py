@@ -132,6 +132,9 @@ class Preferences(Adw.PreferencesDialog):
             _("Codex is signed in") if ok else _("Codex is not signed in. Run “codex login” in a terminal.")))
         page.add(self.group(
             _("Intelligence"), self.plan,
+            combo(s, "picture", _("Picture of the screens"), [
+                ("sharp", _("One sharp picture per screen")), ("overview", _("One small picture of all screens"))],
+                _("Sharp pictures need the ChatGPT plan")),
             combo(s, "listener", _("Second listen"), [
                 ("check", _("Fast check (recommended)")), ("api", _("Most precise, about $0.15 per minute")),
                 ("codex", _("Most precise with the ChatGPT plan, slow")), ("off", _("Off"))],

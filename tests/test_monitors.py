@@ -1,6 +1,6 @@
 import unittest
 
-from buddy.monitors import arrange, check_targets, locate
+from buddy.monitors import arrange, check_targets, locate, route
 
 
 class Monitors(unittest.TestCase):
@@ -22,8 +22,47 @@ class Monitors(unittest.TestCase):
             locate(tiles, 720, 404)
         with self.assertRaises(ValueError):
             check_targets(
-                tiles, [{"kind": "drag", "x": 1439, "y": 400, "x2": 600, "y2": 800}]
+                tiles, [{"kind": "drag", "x": 1439, "y": 400, "x2": 600, "y2": 820}]
             )
+
+    def test_a_drag_between_monitors_crosses_only_what_lies_between_them(self):
+        tiles = arrange(
+            [(n, {"size": (1920, 1080), "position": (1920 * n, 0)}) for n in range(3)]
+        )
+
+        def way(x, y, x2, y2):
+            step = {"kind": "drag", "x": x, "y": y, "x2": x2, "y2": y2}
+            check_targets(tiles, [step])
+            points = route(tiles, step)
+            self.assertEqual((len(points), points[0], points[-1]), (13, (x, y), (x2, y2)))
+            found = [locate(tiles, *point) for point in points]
+            return [(node, 1920 * node + left, top) for node, left, top in found]
+
+        # The third monitor lies below the first in the video, but right of the second.
+        across = way(1430, 200, 370, 606)
+        self.assertEqual([node for node, *_ in across], [1] * 1 + [2] * 12)
+        self.assertEqual([n for n, *_ in way(10, 200, 370, 606)], [0] * 5 + [1] * 5 + [2] * 3)
+        steps = [b[1] - a[1] for a, b in zip(across, across[1:])]
+        self.assertLess(max(steps) - min(steps), 1)
+        # Within one monitor it is the straight way it always was.
+        self.assertEqual([n for n, *_ in way(10, 20, 700, 300)], [0] * 13)
+
+    def test_a_drag_over_a_gap_in_the_desktop_stays_on_the_monitors(self):
+        tiles = arrange(
+            [
+                (0, {"size": (1920, 1080), "position": (0, 0)}),
+                (1, {"size": (1280, 1024), "position": (1920, 1500)}),
+            ]
+        )
+        first, second = tiles
+        step = {"kind": "drag", "x": first.x + 5, "y": first.y + 5,
+                "x2": second.x + 300, "y2": second.y + 300}
+        check_targets(tiles, [step])
+
+    def test_unknown_places_leave_the_straight_way(self):
+        tiles = arrange([(n, {"size": (1920, 1080)}) for n in range(2)])
+        step = {"kind": "drag", "x": 0, "y": 0, "x2": 1200, "y2": 240}
+        self.assertEqual(route(tiles, step)[6], (600, 120))
 
     def test_mixed(self):
         tiles = arrange(

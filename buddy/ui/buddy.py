@@ -151,7 +151,7 @@ class Buddy(GObject.Object):
         s = self.settings
         options = {
             name: s[name]
-            for name in ("provider", "planner", "listener", "language", "seconds", "pick", "keys", "microphone", "keywords", "history", "debug")
+            for name in ("provider", "planner", "listener", "picture", "language", "seconds", "pick", "keys", "microphone", "keywords", "history", "debug")
         }
         if self.demo:
             options["demo"] = True
@@ -223,6 +223,10 @@ class Buddy(GObject.Object):
         """The model must not see or press the floating window, wherever it is now."""
         self.cover = box
         self.send(do="cover", box=box)
+
+    def pointing(self, at):
+        """The pointer of the user came to another monitor."""
+        self.send(do="pointer", at=at)
 
     def typing(self, on):
         """Buddy keeps its hands still while the user types to it."""

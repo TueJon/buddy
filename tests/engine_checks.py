@@ -12,7 +12,7 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 
 CODE = Path(__file__).resolve().parents[1] / "buddy"
-SETUP = """async ({engine, speech, grid, boundaries, turns, pace, mask, tiles, missing}) => {
+SETUP = """async ({engine, speech, grid, boundaries, turns, pace, mask, tiles, missing, places, sharp}) => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const results = window.results = {}, done = window.done = [];
   const looks = window.looks = [], shows = window.shows = [], images = window.images = {};
@@ -38,7 +38,7 @@ SETUP = """async ({engine, speech, grid, boundaries, turns, pace, mask, tiles, m
       result:(call, payload, image) => { images[call.id] = image?.(60000) || null; results[call.id] = payload; },
       ...(turns ? {look:image => looks.push(image(60000)), show:image => shows.push(image(60000))} : {})};
   };
-  await (0, eval)(engine)({local:true, pictures:turns, patience:300, mask, tiles, missing}, adapter, (0, eval)(speech));
+  await (0, eval)(engine)({local:true, pictures:turns, patience:300, mask, tiles, missing, places, provider:{sharp}}, adapter, (0, eval)(speech));
   let first = true;
   window.renew = () => { first = true; };
   setInterval(() => {
@@ -105,6 +105,8 @@ class EngineChecks(unittest.IsolatedAsyncioTestCase):
         mask=None,
         tiles=None,
         missing=None,
+        places=None,
+        sharp=False,
     ):
         async with async_playwright() as pw:
             browser = await pw.chromium.launch(
@@ -130,6 +132,8 @@ class EngineChecks(unittest.IsolatedAsyncioTestCase):
                     "mask": mask,
                     "tiles": tiles,
                     "missing": missing,
+                    "places": places,
+                    "sharp": sharp,
                 },
             )
             result = await page.evaluate(script)
@@ -146,6 +150,41 @@ class EngineChecks(unittest.IsolatedAsyncioTestCase):
         }""")
         self.assertEqual(states, ["sent", "sent"] + ["blocked"] * 4)
         self.assertEqual(done, ["click 144 180", "double 432 360"])
+
+    async def test_only_positions_from_a_sharp_picture_have_decimals(self):
+        steps = ["click 700.50 450.25", "scroll 100.00 200.50 -3", "drag 10.00 10.00 90.50 90.50",
+                 "click 100 200", "click 100.5 200.5", "click 1 100 200", "Click 100.00 200.00"]
+        script = """async () => {
+          const out = [];
+          for (const [i, step] of STEPS.entries()) out.push((await ask("c" + i, step)).state);
+          return [out, done.map(b => b.steps[0])];
+        }""".replace("STEPS", repr(steps))
+        states, done = await self.play(script, grid=None, sharp=True)
+        self.assertEqual(states, ["sent"] * 3 + ["blocked"] * 4)
+        self.assertEqual(done, steps[:3])
+        states, done = await self.play(script, grid=None)
+        self.assertEqual((states.index("sent"), done), (3, [steps[3]]))
+
+    async def test_a_moved_target_is_followed_with_decimals(self):
+        pressed, now = await self.play("""async () => {
+          const from = performance.now(), path = [];
+          setInterval(() => {
+            const at = performance.now() - from;
+            object.x = 100 + 0.12 * at;
+            path.push([at, object.x]);
+          }, 10);
+          await sleep(2500);
+          const old = stats.lastSent;
+          while (stats.lastSent === old) await sleep(5);
+          const aimed = object.x;
+          await ask("c1", "click 60.50 60.50");
+          await sleep(60);
+          const at = performance.now() - from;
+          await ask("c2", `click ${aimed.toFixed(2)} 450.50`);
+          return [done[1]?.steps[0], path.findLast(p => p[0] < at)[1]];
+        }""", grid=None, turns=True, pace=1000, sharp=True)
+        self.assertRegex(str(pressed), r"^click \d+\.\d\d \d+\.\d\d$")
+        self.assertLess(abs(float(pressed.split()[1]) - now), 40, (pressed, now))
 
     async def test_quick_retries_get_through_after_a_correction(self):
         blocked, places = await self.play("""async () => {
@@ -379,6 +418,21 @@ class EngineChecks(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIn("no picture of that monitor yet", reasons[0])
         self.assertEqual((reasons[1], done), ("sent", ["drag 400 800 1200 500"]))
+
+    async def test_a_drag_between_monitors_crosses_only_what_lies_between_them(self):
+        # In the video the second monitor is right of the first and the third below it.
+        row = [[1920 * n, 0, 1920, 1080] for n in range(4)]
+        script = """async () => {
+          const out = [];
+          for (const [i, step] of STEPS.entries()) out.push(await ask("c" + i, step));
+          return out.map(r => r.reason || r.state);
+        }""".replace("STEPS", repr(["drag 1300 100 100 500", "drag 100 100 100 500"]))
+        free, over = await self.play(script, grid=None, tiles=self.GRID, places=row, missing=[1])
+        # It starts on the hidden one, and the way from the first to the third crosses it.
+        self.assertIn("no picture of that monitor yet", free)
+        self.assertIn("no picture of that monitor yet", over)
+        states = await self.play(script, grid=None, tiles=self.GRID, places=row, missing=[3])
+        self.assertEqual(states, ["sent", "sent"])
 
     async def test_a_response_knows_a_late_monitor_only_from_its_own_picture(self):
         states = await self.play(

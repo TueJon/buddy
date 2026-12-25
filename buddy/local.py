@@ -106,7 +106,7 @@ def service(args):
     name = getattr(args, "provider", "openai")
     options = {}
     if name in PLANNED:
-        for part in ("planner", "listener"):
+        for part in ("planner", "listener", "picture"):
             if value := getattr(args, part, None):
                 options[part] = value
     return SERVICES[name][2](**options)
@@ -289,6 +289,12 @@ def main(argv=None):
         choices=("check", "api", "codex", "off"),
         default="check",
         help="Second check of each utterance: gpt-transcribe, or Astra on the API or Codex plan",
+    )
+    parser.add_argument(
+        "--picture",
+        choices=("sharp", "overview"),
+        help="What the planner on the Codex plan sees on the eager and silent route: one sharp "
+        "picture per monitor, or one small picture of all of them",
     )
     args = parser.parse_args(argv)
     chosen = not argv and sys.stdin.isatty()

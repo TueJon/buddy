@@ -10,6 +10,7 @@ Events   stage, live, level, heard, understood, act, delivered, result, click, s
          "left"}]}, whenever that changes. An unclear position is an empty text.
 Commands {"do": "stop"}, {"do": "mute", "on": true}, {"do": "say", "text": "..."},
          {"do": "cover", "box": [x, y, width, height]} where the client's own window is,
+         {"do": "pointer", "at": [x, y]} when the pointer of the user comes to another monitor,
          {"do": "typing", "on": true} while the user types to Buddy
 """
 
@@ -216,7 +217,7 @@ def explain(error, name=""):
 async def session(options, write, commands):
     from .debug import Trace, watch
     from .local import configuration, worker_command
-    from .providers import Eager
+    from .providers import PICTURE, Eager
     from .report import build
     from .rtc import run
 
@@ -236,7 +237,10 @@ async def session(options, write, commands):
         language=options.get("language", "en"),
         hint=OVERLAY,
         every_key=options.get("keys", True),
+        picture=options.get("picture", PICTURE),
     )
+    if sharp := getattr(provider, "sharp", None):
+        sharp.cover = options.get("overlay")
     provider.tell = feed.tell
     if channels:
         watch(provider, recorder)
@@ -297,8 +301,15 @@ async def session(options, write, commands):
             if do == "typing":
                 free.clear() if command.get("on") else free.set()
                 continue
+            sharp = getattr(provider, "sharp", None)
+            if do == "pointer":
+                if sharp:
+                    sharp.point(command.get("at"))
+                continue
             if do == "cover":
                 box = command.get("box")
+                if sharp:
+                    sharp.cover = box
             if not page:
                 continue
             if do == "mute":
