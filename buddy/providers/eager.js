@@ -222,8 +222,9 @@
     const keys = steps.filter(s => SENDS.test(s) || DELETES.test(s) || SPACE.test(s) && LOCKS.includes(label(on))).length;
     return Math.max(clicks, keys, clicks && keys && LOCKS.includes(label(on)) ? 2 : 0);
   }
+  // Positions from a sharp picture have decimals.
   function point(steps) {
-    const [, x, y] = steps.findLast(s => /^(?:click|double|drag) /u.test(s))?.match(/^\w+ (\d+) (\d+)/u) || [];
+    const [, x, y] = steps.findLast(s => /^(?:click|double|drag) /u.test(s))?.match(/^\w+ (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)/u) || [];
     return x === undefined ? null : [Number(x), Number(y)];
   }
   // A second look at one spot. What cannot be answered counts as unclear and is held back.
