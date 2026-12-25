@@ -1,5 +1,6 @@
 """Operator-selected Wayland monitor and pointer/keyboard via XDG Desktop Portal."""
 
+import ctypes
 import os
 import secrets
 import sys
@@ -21,6 +22,7 @@ ROOT = "/org/freedesktop/portal/desktop"
 REMOTE = "org.freedesktop.portal.RemoteDesktop"
 SCREEN = "org.freedesktop.portal.ScreenCast"
 V = GLib.Variant
+MMAP_THRESHOLD = -3  # M_MMAP_THRESHOLD in malloc.h
 
 
 def layout():
@@ -42,7 +44,7 @@ def pipeline(source, height, width=1440):
         f"video/x-raw,format=I420,width={width},height={height},pixel-aspect-ratio=1/1 ! "
         "vp8enc deadline=1 cpu-used=8 threads=3 keyframe-max-dist=25 target-bitrate=2200000 ! "
         "appsink name=frames sync=false max-buffers=1 drop=false "
-        "raw. ! appsink name=still caps=video/x-raw sync=false async=false max-buffers=1 drop=true"
+        "raw. ! capsfilter caps=video/x-raw ! fakesink name=still sync=false async=false enable-last-sample=true"
     )
 
 
@@ -228,6 +230,9 @@ class View:
 
 
 def main():
+    # Raw pictures are megabytes each. Their memory goes back to the system instead of into a reserve
+    # per thread, that is a third less for three Full HD monitors. Only glibc has the call.
+    getattr(ctypes.CDLL(None), "mallopt", lambda *_: 0)(MMAP_THRESHOLD, 1 << 20)
     Gst.init(None)
     name = layout()
     table = keys(name)
