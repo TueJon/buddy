@@ -66,6 +66,11 @@ class Camera:
         self.lock = threading.Lock()
         self.serial, self.waiting, self.ended = 0, {}, False
 
+    def tell(self, **line):
+        """Something the capture has to know from now on. There is no answer."""
+        if not self.ended:
+            self.send(line)
+
     def __call__(self, **request):
         box = {"ready": threading.Event(), "pictures": {}}
         with self.lock:
@@ -151,16 +156,29 @@ class Sharp:
         self.tiles = self.places = ()
         # The own window of Buddy in desktop pixels and the monitor under the mouse pointer.
         self.cover = self.pointer = None
+        self.lock = threading.Lock()
+        # The monitors that had a picture last time. No other one can be the sharp one.
+        self.seen = set()
         # The monitor that was asked for or used, with the words that had been said until then.
         self.wish = self.last = None
 
     def start(self, ready, camera):
         """Try the pictures once, so that a session without them can use the video instead."""
-        self.camera, self.tiles, self.places = camera, ready["tiles"], ready["places"]
+        self.tiles, self.places = ready["tiles"], ready["places"]
+        with self.lock:
+            self.camera = camera
+            camera.tell(cover=self.cover)
         try:
             return bool(self.shoot(0, {})[0])
         except RuntimeError:
             return False
+
+    def hide(self, box):
+        """The own window of Buddy is here now. Pictures under way must know it as well."""
+        with self.lock:
+            self.cover = box
+            if self.camera:
+                self.camera.tell(cover=box)
 
     def point(self, at):
         """Where the pointer of the user is on the desktop, None if that is not known."""
@@ -173,7 +191,9 @@ class Sharp:
 
     def shoot(self, focus, memory):
         have = {str(i): [version, width] for i, (version, width, _) in memory.items()}
-        return self.camera(focus=focus, have=have, cover=self.cover)
+        screens, pictures = self.camera(focus=focus, have=have)
+        self.seen = {screen["index"] for screen in screens}
+        return screens, pictures
 
     def forms(self):
         return FORMS if len(self.tiles) == 1 else NUMBERED
@@ -206,13 +226,11 @@ class Sharp:
     def focus(self, story):
         """Which monitor deserves every pixel. A wrong guess only costs sharpness."""
         since, turn, now = self.words(story)
+        guesses = [named(since, self.places, self.pointer), self.pointer, self.last]
         if self.wish and self.wish[1] == turn:
             fresh = named(now[self.wish[2] :], self.places, self.pointer)
-            return self.wish[0] if fresh is None else fresh
-        for index in (named(since, self.places, self.pointer), self.pointer, self.last):
-            if index is not None and 0 <= index < len(self.places):
-                return index
-        return 0
+            guesses = [fresh, self.wish[0], *guesses]
+        return next((index for index in guesses if index in self.seen), min(self.seen, default=0))
 
     def want(self, index, story):
         _, turn, now = self.words(story)
@@ -237,11 +255,15 @@ class Sharp:
             parts.append(f"The mouse pointer of the user is on monitor {self.pointer + 1}.")
         return " ".join(parts)
 
-    def content(self, story, write, keep=None, sizes=None):
-        """The message for one conversation, which depends on the pictures it already has."""
+    def content(self, story, write, keep=None, sizes=None, stamps=None, look=None):
+        """The message for one conversation, which depends on the pictures it already has.
+
+        ``look`` is the monitor the planner asked for. ``sizes`` and ``stamps`` get the sizes of
+        the pictures the answer is about and when the capture took them.
+        """
 
         def build(memory):
-            focus = self.focus(story)
+            focus = self.focus(story) if look is None else look
             screens, pictures = self.shoot(focus, memory)
             for screen in screens:
                 if screen["new"]:
@@ -251,6 +273,8 @@ class Sharp:
                 raise RuntimeError("The capture gave no picture")
             if sizes is not None:
                 sizes.update({i: size for i, (_, *size) in memory.items()})
+            if stamps is not None:
+                stamps.update({screen["index"]: screen.get("ts") for screen in screens})
             told = [
                 [kind, self.recount(text, memory) if kind == "input" else text]
                 for kind, text in story
@@ -272,22 +296,28 @@ class Sharp:
     def plan(self, story, write, ask, keep=None):
         """One answer in positions of the video. Fetches a sharp picture where it is needed."""
         spent = dict.fromkeys(("input_tokens", "cached_tokens", "output_tokens"), 0)
-        looked = []
+        looked, index = [], None
         while True:
-            sizes = {}
-            answer = ask(self.content(story, write, keep, sizes))
+            sizes, stamps = {}, {}
+            # Another call may be under way with a wish of its own, so this one is handed on.
+            answer = ask(self.content(story, write, keep, sizes, stamps, index))
             for name in spent:
                 spent[name] += answer.get(name, 0)
             index = self.look(answer["steps"])
             if index is None:
                 break
+            if index not in sizes:
+                answer.update(spent)
+                return {**answer, "refused": POINTER}
             if index in looked or len(looked) == LOOKS:
                 # It has seen all there is. Without a step the next words start a new call.
                 answer["steps"] = []
                 break
             looked.append(index)
             self.want(index, story)
+        # The target check compares with the video of these moments, not with a later one.
         answer.update(spent, looks=[i + 1 for i in looked])
+        answer["stamps"] = [stamps.get(i) for i in range(len(self.places))]
         try:
             steps = [self.translate(step, sizes) for step in answer["steps"]]
         except ValueError as error:

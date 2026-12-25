@@ -47,6 +47,8 @@ SETUP = """async ({engine, speech, grid, boundaries, turns, pace, mask, tiles, m
     ctx.fillStyle = "#a21"; ctx.fillRect(x - 24, y - 24, 48, 48);
     ctx.fillStyle = "#fff"; ctx.fillRect(x - 12, y - 14, 10, 20); ctx.fillRect(x + 4, y - 4, 12, 8);
     const frame = new VideoFrame(screen, {timestamp:Math.round(performance.now() * 1000)});
+    // What a still picture of this moment shows.
+    window.still = {ts:frame.timestamp, x, y};
     encoder.encode(frame, {keyFrame:first});
     window.drawn = (window.drawn || 0) + 1;
     first = false;
@@ -185,6 +187,115 @@ class EngineChecks(unittest.IsolatedAsyncioTestCase):
         }""", grid=None, turns=True, pace=1000, sharp=True)
         self.assertRegex(str(pressed), r"^click \d+\.\d\d \d+\.\d\d$")
         self.assertLess(abs(float(pressed.split()[1]) - now), 40, (pressed, now))
+
+    # A step with the time of the still picture that it was aimed in, or without one.
+    ACT = """
+          let calls = 0;
+          const act = async (response, step, ...stamps) => {
+            const id = response + ++calls;
+            emit("call", {id, name:"input", args:{steps:[step], scope:"application"}, response,
+              stamps:stamps.length ? stamps : undefined});
+            while (!results[id]) await sleep(5);
+            return results[id].reason || done.at(-1).steps[0];
+          };"""
+
+    async def test_a_moving_target_is_followed_from_the_still_picture(self):
+        aimed, pressed, now = await self.play(
+            """async () => {
+          %s
+          const from = performance.now(), path = [];
+          setInterval(() => {
+            const at = performance.now() - from;
+            object.x = 100 + 0.12 * at;
+            path.push([at, object.x]);
+          }, 10);
+          await sleep(1500);
+          emit("begin", {response:"r", picture:true});
+          // The still picture comes from a second look, long after the start of the answer.
+          await sleep(1200);
+          const {ts, x, y} = still;
+          await sleep(900);
+          const at = performance.now() - from;
+          return [x, await act("r", `click ${x.toFixed(2)} ${y.toFixed(2)}`, ts), path.findLast(p => p[0] < at)[1]];
+        }"""
+            % self.ACT,
+            grid=None,
+            boundaries=True,
+            sharp=True,
+        )
+        self.assertRegex(pressed, r"^click \d+\.\d\d \d+\.\d\d$")
+        self.assertGreater(now - aimed, 100)
+        self.assertLess(abs(float(pressed.split()[1]) - now), 40, (aimed, pressed, now))
+
+    async def test_what_moved_before_the_still_picture_is_clicked_where_it_was_seen(self):
+        x, there, empty, unknown, later = await self.play(
+            """async () => {
+          %s
+          object.x = 300;
+          await sleep(1500);
+          emit("begin", {response:"r", picture:true});
+          await sleep(200);
+          const from = performance.now();
+          while (object.x < 420) { object.x = Math.min(420, 300 + 0.2 * (performance.now() - from)); await sleep(10); }
+          await sleep(500);
+          const {ts, x, y} = still, out = [x];
+          await sleep(300);
+          out.push(await act("r", `click ${x.toFixed(2)} ${y.toFixed(2)}`, ts));
+          // The object has left this place, and the still picture shows that already.
+          out.push(await act("r", "click 300.50 450.50", ts), await act("r", "click 300.50 450.50", null));
+          // The video has nothing as new as this picture, so it can say nothing against it.
+          return [...out, await act("r", "click 900.50 700.50", ts + 1e9)];
+        }"""
+            % self.ACT,
+            grid=None,
+            boundaries=True,
+            sharp=True,
+        )
+        self.assertEqual((there, empty), (f"click {x:.2f} 450.00", "click 300.50 450.50"))
+        self.assertEqual(later, "click 900.50 700.50")
+        # From the start of the answer alone it looks as if the target had moved on.
+        self.assertNotEqual(unknown, empty)
+
+    async def test_a_target_that_vanished_after_the_still_picture_is_refused(self):
+        reason = await self.play(
+            """async () => {
+          %s
+          object.x = 300;
+          await sleep(1200);
+          emit("begin", {response:"r", picture:true});
+          const {ts} = still;
+          await sleep(300);
+          object.x = -200;
+          await sleep(500);
+          return await act("r", "click 300.50 450.50", ts);
+        }"""
+            % self.ACT,
+            grid=None,
+            boundaries=True,
+            sharp=True,
+        )
+        self.assertIn("changed or moved after your view", reason)
+
+    async def test_a_late_monitor_is_known_from_its_still_picture(self):
+        states = await self.play(
+            """async () => {
+          %s
+          emit("begin", {response:"r", picture:true});
+          await sleep(20);
+          %s
+          const {ts} = still;
+          await sleep(100);
+          return [await act("r", "click 900.50 100.50", null, null), await act("r", "click 900.50 100.50", ts, ts, 1)];
+        }"""
+            % (self.ACT, self.JOIN),
+            grid=None,
+            boundaries=True,
+            tiles=self.GRID,
+            missing=[1],
+            sharp=True,
+        )
+        self.assertIn("no picture of that monitor when you chose", states[0])
+        self.assertEqual(states[1], "click 900.50 100.50")
 
     async def test_quick_retries_get_through_after_a_correction(self):
         blocked, places = await self.play("""async () => {

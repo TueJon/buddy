@@ -240,7 +240,7 @@ async def session(options, write, commands):
         picture=options.get("picture", PICTURE),
     )
     if sharp := getattr(provider, "sharp", None):
-        sharp.cover = options.get("overlay")
+        sharp.hide(options.get("overlay"))
     provider.tell = feed.tell
     if channels:
         watch(provider, recorder)
@@ -309,7 +309,7 @@ async def session(options, write, commands):
             if do == "cover":
                 box = command.get("box")
                 if sharp:
-                    sharp.cover = box
+                    sharp.hide(box)
             if not page:
                 continue
             if do == "mute":

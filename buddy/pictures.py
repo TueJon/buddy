@@ -4,7 +4,8 @@ import math
 
 FOCUS = 1.0
 SIDE = 2 / 3
-CARET = 3
+# A text cursor in logical pixels: at most this wide and at least this high.
+CARET = 3, 12
 GREY = 0x60
 
 
@@ -52,17 +53,19 @@ def contains(outer, inner):
     )
 
 
-def same(old, new, shape):
+def same(old, new, shape, scale=1):
     """Whether a raw picture still shows what the last one did.
 
-    A blinking text cursor does not count: a planner loses nothing by its other half.
+    A blinking text cursor does not count: a planner loses nothing by its other half. It is one
+    solid upright line. Anything lower, like a new full stop, is a change.
     """
     if old == new:
         return True
+    widest, lowest = (part * max(1, scale) for part in CARET)
     width, height, stride = shape
     size = stride // width
     rows = [y for y in range(height) if old[y * stride : (y + 1) * stride] != new[y * stride : (y + 1) * stride]]
-    if rows[-1] - rows[0] > height // 8:
+    if not lowest <= len(rows) == rows[-1] - rows[0] + 1 <= height // 8:
         return False
     left, right = width, -1
     for y in rows:
@@ -71,6 +74,6 @@ def same(old, new, shape):
         # The first byte of the row is the highest one of the number.
         left = min(left, (stride - (apart.bit_length() + 7) // 8) // size)
         right = max(right, (stride - 1 - ((apart & -apart).bit_length() - 1) // 8) // size)
-        if right - left >= CARET:
+        if right - left >= widest:
             return False
     return True

@@ -33,6 +33,8 @@ async (params, adapter, speech) => {
   const visible = new Set(), missing = new Set(params.missing);
   // A monitor without a picture holds up nothing. It joins with its first frame.
   const joined = tiles.map((_, i) => missing.has(i) ? Infinity : -Infinity);
+  // When the capture took the frame that each monitor shows now, in its own time.
+  const drawn = tiles.map(() => -Infinity);
   stats.missing = [...missing];
   for (const index of missing) {
     const [x, y, w, h] = tiles[index];
@@ -62,6 +64,7 @@ async (params, adapter, speech) => {
     const decoder = new VideoDecoder({
       output: frame => {
         ctx.drawImage(frame, ...rect);
+        drawn[index] = frame.timestamp;
         frame.close();
         hide(index);
         visible.add(index);
@@ -101,7 +104,7 @@ async (params, adapter, speech) => {
   const pictured = tiles.map((_, i) => missing.has(i) ? Infinity : -Infinity);
   function remember(sent) {
     if (sent) for (const i of tiles.keys()) if (!missing.has(i)) pictured[i] = Math.min(pictured[i], now());
-    views.push(Object.assign(scene(), {sent}));
+    views.push(Object.assign(scene(), {sent, drawn:[...drawn]}));
     while (views.length > (params.views ?? 40)) views.shift();
   }
 
@@ -150,7 +153,8 @@ async (params, adapter, speech) => {
     return {x:best[1], y:best[2]};
   }
   // Follow the patch through every later view. Only continuous motion counts.
-  function track(view, x, y, current) {
+  // `known` is the time at which the pointed place itself was seen, if that was later.
+  function track(view, x, y, current, known = view.at) {
     if (flat(view.pixels, x, y)) return null;
     const path = [{at:view.at, x, y}];
     let lost = 0;
@@ -161,7 +165,13 @@ async (params, adapter, speech) => {
       if (spot) { path.push({at:next.at, ...spot}); lost = 0; }
       else if (next === current || ++lost > 1) return null;
     }
-    const end = path.at(-1);
+    const before = path.findLast(p => p.at <= known), after = path.find(p => p.at >= known);
+    const part = (known - before.at) / (after.at - before.at || 1);
+    // What was farther away at that time is another thing. The rest moved along with the place.
+    const dx = x - before.x - part * (after.x - before.x), dy = y - before.y - part * (after.y - before.y);
+    if (Math.hypot(dx, dy) > 2 * R) return null;
+    const last = path.at(-1), end = {at:last.at, x:last.x + dx, y:last.y + dy};
+    for (const p of path) { p.x += dx; p.y += dy; }
     const back = path.findLast(p => end.at - p.at >= 200) || path[0];
     const dt = Math.max(1, end.at - back.at);
     // One step that makes up most of the way is a jump or a lookalike. It says
@@ -185,9 +195,12 @@ async (params, adapter, speech) => {
   // Without response boundaries nobody knows how old an answer is. Only one that comes
   // after a refusal is provably newer, so the first input on a late monitor is refused.
   const reminded = [...pictured];
+  const tileAt = (x, y) => tiles.findIndex(([l, t, w, h]) => x >= l && x < l+w && y >= t && y < t+h);
   function unseen(c, response, x, y) {
-    const index = tiles.findIndex(([l, t, w, h]) => x >= l && x < l+w && y >= t && y < t+h);
+    const index = tileAt(x, y);
     if (missing.has(index)) return "There is no picture of that monitor yet. Act only on monitors that show one.";
+    // The answer comes with the time of the still picture it was made from.
+    if (Number.isFinite(c.stamps?.[index])) return null;
     const early = response?.picture ? joined[index] > response.at
       : pictured[index] > (response?.at || c.at) - horizon() || (!adapter.boundaries && c.at < reminded[index]);
     if (!early) return null;
@@ -226,12 +239,22 @@ async (params, adapter, speech) => {
   // Which response saw which frames. Calls without a response use their arrival.
   const responses = new Map();
   let doubted = null;
-  function aim(step, seen) {
+  // The view with the picture that the planner got of a monitor, or the first one after it.
+  function pictureOf(index, stamp) {
+    const first = views.find(v => v.drawn[index] >= stamp);
+    return first && views.findLast(v => v.drawn[index] === first.drawn[index]);
+  }
+  function aim(step, seen, stamps) {
     const match = /^(click|double|rightclick|scroll|drag)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)(.*)$/.exec(step);
     if (!match || (params.targeting ?? "follow") === "none") return {step};
     const x = Number(match[2]) >> 1, y = Number(match[3]) >> 1;
     if (!inside(x, y)) return {step};
-    const received = views.filter(v => v.sent && v.at <= seen).reverse();
+    const index = tileAt(Number(match[2]), Number(match[3])), stamp = stamps?.[index];
+    const still = Number.isFinite(stamp) ? pictureOf(index, stamp) : null;
+    // The video has nothing newer than the still picture, so nothing is known to have moved.
+    if (Number.isFinite(stamp) && !still) return {step};
+    if (still) seen = still.at;
+    const received = still ? [still] : views.filter(v => v.sent && v.at <= seen).reverse();
     if (!received.length) return {step};
     // Pictures from before the last input are no longer the model's view. This keeps
     // a page scrolled by the model itself from being followed.
@@ -272,11 +295,13 @@ async (params, adapter, speech) => {
     if (params.targeting === "guard" || match[1] === "drag") return stable ? {step, why} : doubt(CHANGED);
     // An object crossing the pointed place is trackable from several views. The model
     // aims at its middle, so the middle of the first unbroken run is the best view.
-    const run = [];
-    for (const view of changed) {
-      const spot = track(view, x, y, current);
+    // The known picture is the right view, but a poor frame can not be followed. Then one
+    // from shortly before shows how the place has moved since.
+    const run = [], from = still ? views.filter(v => v.at <= still.at && v.at > still.at - 300).reverse() : changed;
+    for (const view of from) {
+      const spot = track(view, x, y, current, still?.at);
       if (spot) run.push(spot);
-      else if (run.length) break;
+      if (spot ? still : run.length) break;
     }
     const spot = run[(run.length - 1) >> 1];
     Object.assign(why, {stable, tracked:run.length, speed:spot && Math.round(2000 * Math.hypot(spot.vx, spot.vy))});
@@ -523,7 +548,7 @@ async (params, adapter, speech) => {
       pointed = true;
       // Only a target the model already saw can be compared with its view.
       if (steps.slice(0, i).some(s => s !== "wait")) continue;
-      const before = now(), aimed = aim(step, seen);
+      const before = now(), aimed = aim(step, seen, c.stamps);
       stats.aiming = Math.max(stats.aiming || 0, now() - before);
       c.why = aimed.why;
       if (aimed.reason) return aimed;

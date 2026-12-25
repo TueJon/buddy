@@ -248,19 +248,17 @@ class Events(unittest.TestCase):
         import asyncio
         from types import SimpleNamespace
 
-        points, options = [], []
-        sharp = SimpleNamespace(point=points.append, cover=None)
+        points, options, covers = [], [], []
+        sharp = SimpleNamespace(point=points.append, hide=covers.append)
 
         def provider(**given):
             options.append(given["picture"])
             return SimpleNamespace(connect=lambda: None, sharp=sharp if given["picture"] == "sharp" else None)
 
         async def engine(_worker, _task, *, local, **_more):
-            covers.append(sharp.cover)
             for command in ({"do": "pointer", "at": [2000, 10]}, {"do": "cover", "box": [5, 5, 20, 20]}):
                 local.trace.commands.put_nowait(command)
             await asyncio.sleep(0.01)
-            covers.append(sharp.cover)
             return {}
 
         async def run(**chosen):
@@ -269,8 +267,8 @@ class Events(unittest.TestCase):
                   patch("buddy.providers.Eager", provider)):
                 return await service.session({"overlay": [0, 0, 9, 9], **chosen}, lambda *_a, **_f: None, commands)
 
-        for picture, expected, at in (("sharp", [[0, 0, 9, 9], [5, 5, 20, 20]], [[2000, 10]]), ("overview", [None, None], [])):
-            covers, sharp.cover = [], None
+        for picture, expected, at in (("sharp", [[0, 0, 9, 9], [5, 5, 20, 20]], [[2000, 10]]), ("overview", [], [])):
+            covers.clear()
             points.clear()
             self.assertEqual(asyncio.run(run(picture=picture))["reason"], "finished")
             self.assertEqual((covers, points, options[-1]), (expected, at, picture))

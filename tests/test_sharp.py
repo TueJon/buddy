@@ -30,16 +30,22 @@ class Screens:
         self.tiles = tiles
         self.real = real or [(t.width, t.height) for t in tiles]
         self.version = {i: 1 for i in range(len(tiles))}
-        self.asked = []
+        self.asked, self.told = [], []
+        self.clock = 0
 
-    def __call__(self, *, focus, have, cover):
-        self.asked.append({"focus": focus, "have": have, "cover": cover})
+    def tell(self, **line):
+        self.told.append(line)
+
+    def __call__(self, *, focus, have):
+        self.asked.append({"focus": focus, "have": have})
+        self.clock += 1
         screens, new = [], {}
         for i, version in self.version.items():
             width, height = pictures.fit(*self.real[i], self.tiles[i].width, i == focus)
             known, seen = have.get(str(i), (0, 0))
             fresh = known != version or seen < width
-            screens.append({"index": i, "version": version, "new": fresh})
+            taken = 1000 * self.clock + i
+            screens.append({"index": i, "version": version, "ts": taken, "new": fresh})
             if fresh:
                 new[i] = {"index": i, "version": version, "width": width, "height": height, "jpeg": "QUJD"}
         return screens, new
@@ -96,10 +102,10 @@ class Sizes(unittest.TestCase):
 
 
 class Differences(unittest.TestCase):
-    SHAPE = (64, 64, 256)
+    SHAPE = (64, 256, 256)
 
     def blank(self):
-        return bytearray(256 * 64)
+        return bytearray(256 * 256)
 
     def dot(self, pixels, x, y, w=1, h=1):
         for row in range(y, y + h):
@@ -109,19 +115,37 @@ class Differences(unittest.TestCase):
     def test_a_text_cursor_is_no_news_but_a_letter_is(self):
         old = self.blank()
         self.assertTrue(pictures.same(old, self.blank(), self.SHAPE))
-        self.assertTrue(pictures.same(old, self.dot(self.blank(), 20, 10, 2, 8), self.SHAPE))
-        self.assertFalse(pictures.same(old, self.dot(self.blank(), 20, 10, 6, 8), self.SHAPE))
-        # Two thin things far apart, and one that is as high as a window.
-        apart = self.dot(self.dot(self.blank(), 5, 10), 50, 10)
-        self.assertFalse(pictures.same(old, apart, self.SHAPE))
-        self.assertFalse(pictures.same(old, self.dot(self.blank(), 20, 4, 1, 40), self.SHAPE))
+        for news, what, marks in (
+            (False, "cursor", [(20, 10, 2, 16)]),
+            (True, "letter", [(20, 10, 6, 16)]),
+            (True, "full stop", [(20, 24, 2, 2)]),
+            (True, "small l", [(20, 12, 1, 11)]),
+            (True, "colon", [(20, 14, 2, 2), (20, 24, 2, 2)]),
+            (True, "large i", [(20, 10, 2, 3), (20, 15, 2, 14)]),
+            (True, "two lines side by side", [(5, 10, 1, 16), (50, 10, 1, 16)]),
+            (True, "edge of a window", [(20, 4, 1, 200)]),
+        ):
+            with self.subTest(what=what):
+                new = self.blank()
+                for mark in marks:
+                    self.dot(new, *mark)
+                self.assertEqual(pictures.same(old, new, self.SHAPE), not news)
+                self.assertEqual(pictures.same(new, old, self.SHAPE), not news)
+
+    def test_a_text_cursor_grows_with_the_scale_of_the_desktop(self):
+        old = self.blank()
+        cursor, stem = self.dot(self.blank(), 20, 10, 5, 30), self.dot(self.blank(), 20, 10, 2, 16)
+        self.assertEqual([pictures.same(old, cursor, self.SHAPE, n) for n in (1, 2)], [False, True])
+        self.assertEqual([pictures.same(old, stem, self.SHAPE, n) for n in (1, 2)], [True, False])
+        # A monitor with fewer pixels than the desktop has points is no reason to look less closely.
+        self.assertFalse(pictures.same(old, self.dot(self.blank(), 20, 10, 2, 8), self.SHAPE, 0.5))
 
     def test_the_own_window_is_covered_in_real_pixels(self):
         tile = Tile(0, 1920, 1080, 0, 0, 1440, 810, left=1920)
         self.assertEqual(pictures.covering(tile, [1900, 10, 40, 20], 3840, 2160), (0, 20, 40, 60))
         self.assertIsNone(pictures.covering(tile, [0, 0, 1920, 1080], 3840, 2160))
         self.assertIsNone(pictures.covering(tile, None, 3840, 2160))
-        pixels = self.dot(self.blank(), 0, 0, 64, 64)
+        pixels = self.dot(self.blank(), 0, 0, 64, 256)
         pictures.paint(pixels, self.SHAPE, (10, 20, 12, 21))
         self.assertEqual(pixels.count(pictures.GREY), 8)
         self.assertEqual(pixels[20 * 256 + 40 : 20 * 256 + 48], bytes([pictures.GREY]) * 8)
@@ -249,11 +273,24 @@ class Pictures(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "no picture"):
             eyes.plan([], write, Planner([]))
 
-    def test_the_own_window_is_covered_in_every_request(self):
-        eyes, camera = begin(ROW)
-        eyes.cover = [10, 20, 300, 80]
-        eyes.plan([], write, Planner([]))
-        self.assertEqual(camera.asked[0]["cover"], [10, 20, 300, 80])
+    def test_the_capture_knows_at_once_where_the_own_window_is(self):
+        eyes, camera = Sharp(), Screens(ROW)
+        eyes.hide([10, 20, 300, 80])
+        ready = {"tiles": [t.rect() for t in ROW], "places": [t.place() for t in ROW]}
+        eyes.start(ready, camera)
+        # Without waiting for the next call, also while one is under way.
+        eyes.plan([], lambda _story: eyes.hide([50, 20, 300, 80]) or "", Planner([]))
+        eyes.hide(None)
+        self.assertEqual([line["cover"] for line in camera.told], [[10, 20, 300, 80], [50, 20, 300, 80], None])
+
+    def test_the_answer_names_when_its_pictures_were_taken(self):
+        camera = Screens(ROW)
+        eyes, _ = begin(ROW, camera)
+        del camera.version[1]
+        planner = Planner([], ["look 3"], [])
+        self.assertEqual(eyes.plan([], write, planner)["stamps"], [2000, None, 2002])
+        # An unchanged monitor was looked at again, so the newest time counts for all of them.
+        self.assertEqual(eyes.plan([], write, planner)["stamps"], [4000, None, 4002])
 
     def test_what_was_sent_is_kept_for_the_recording(self):
         eyes, _ = begin(ROW)
@@ -284,6 +321,41 @@ class Looking(unittest.TestCase):
             eyes, _ = begin(ROW)
             answer = eyes.plan([], write, Planner(*answers))
             self.assertEqual((answer["steps"], answer["looks"]), ([], looks))
+
+    def test_two_calls_at_once_keep_their_own_wish(self):
+        eyes, camera = begin(ROW)
+        story = [["user", "lies das"]]
+        other = Planner(["look 2"], [])
+
+        def between(content):
+            answer = first(content)
+            if len(first.got) == 1:
+                eyes.plan(story, write, other)
+            return answer
+
+        first = Planner(["look 3"], ["click 3 960 540"])
+        answer = eyes.plan(story, write, between)
+        self.assertEqual([a["focus"] for a in camera.asked], [0, 0, 1, 2])
+        self.assertEqual(answer["looks"], [3])
+        self.assertIn("Monitor 3: new picture, 1920x1080, sharp.", first.text())
+
+    def test_a_monitor_without_a_picture_is_never_the_sharp_one(self):
+        camera = Screens(ROW)
+        eyes, _ = begin(ROW, camera)
+        eyes.point([2000, 500])
+        self.assertEqual(eyes.focus([]), 1)
+        del camera.version[1]
+        eyes.plan([], write, Planner([]))
+        self.assertEqual(eyes.focus([]), 0)
+        self.assertEqual(eyes.focus([["user", "auf Monitor 2"]]), 0)
+        # Looking there would show nothing, so the planner hears why instead of being asked again.
+        planner = Planner(["look 2"], [])
+        answer = eyes.plan([["user", "lies das"]], write, planner)
+        self.assertEqual((answer["refused"], len(planner.got)), (POINTER, 1))
+        self.assertIn("Monitor 1: new picture, 1920x1080, sharp.", planner.text())
+        camera.version[1] = 1
+        eyes.plan([], write, planner)
+        self.assertEqual(eyes.focus([]), 1)
 
     def test_a_monitor_that_does_not_exist_is_refused(self):
         eyes, _ = begin(ROW)
@@ -422,7 +494,7 @@ class Asking(unittest.TestCase):
                 threading.Thread(target=camera.take, args=(data,)).run()
 
         camera = Camera(send)
-        screens, found = camera(focus=0, have={}, cover=None)
+        screens, found = camera(focus=0, have={})
         self.assertEqual((screens[0]["version"], list(found)), (3, [0]))
         self.assertFalse(camera.waiting)
 
@@ -440,11 +512,19 @@ class Asking(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "no coder"):
             broken(focus=0)
 
+    def test_nothing_is_told_to_a_capture_that_ended(self):
+        lines = []
+        camera = Camera(lines.append)
+        camera.tell(cover=[1, 2, 3, 4])
+        camera.close()
+        camera.tell(cover=None)
+        self.assertEqual(lines, [{"cover": [1, 2, 3, 4]}])
+
     def test_a_session_without_stills_is_noticed(self):
         ready = {"tiles": [t.rect() for t in ROW], "places": [t.place() for t in ROW]}
-        broken = Camera(lambda r: broken.take({"still": r["stills"], "done": True, "error": "no coder"}))
+        broken = Camera(lambda r: "stills" in r and broken.take({"still": r["stills"], "done": True, "error": "no coder"}))
         self.assertFalse(Sharp().start(ready, broken))
-        empty = Camera(lambda r: empty.take({"still": r["stills"], "done": True, "screens": []}))
+        empty = Camera(lambda r: "stills" in r and empty.take({"still": r["stills"], "done": True, "screens": []}))
         self.assertFalse(Sharp().start(ready, empty))
 
 

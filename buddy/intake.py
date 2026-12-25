@@ -8,6 +8,7 @@ current when the model started the response, never when the batch arrived.
     {"interrupt": 4}                        revoke every generation below 4
     "interrupt"                             revoke whatever is queued or running
     {"stills": 5, "focus": 1, ...}          send new sharp pictures, see stills.py
+    {"cover": [x, y, width, height]}        hide Buddy's own window in them from now on
     "stop" or end of file                   revoke the desktop
 """
 
@@ -77,7 +78,7 @@ def operate(desktop, table, limit, *, stream, emit, closed_errors=(), stills=Non
                     fence.revoke()
                 elif isinstance(batch, dict) and "interrupt" in batch:
                     fence.revoke(batch["interrupt"])
-                elif isinstance(batch, dict) and "stills" in batch and stills:
+                elif isinstance(batch, dict) and stills and ("stills" in batch or "cover" in batch):
                     stills(batch)
                 else:
                     incoming.put((batch, fence.admit(batch)))

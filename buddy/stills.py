@@ -7,7 +7,7 @@ picture of its own, and only those that changed since the pictures it already ha
 import base64
 import queue
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 
 import gi
 
@@ -16,9 +16,12 @@ gi.require_version("GstVideo", "1.0")
 from gi.repository import Gst, GstVideo  # noqa: E402
 
 from .pictures import contains, covering, fit, paint, same  # noqa: E402
+from .seat import taken  # noqa: E402
 
 QUALITY = 75
 PATIENCE = 2 * Gst.SECOND
+# How often a picture is taken again because Buddy's own window moved meanwhile.
+TRIES = 3
 
 
 class Coder:
@@ -57,7 +60,7 @@ class Screen:
     def __init__(self, sink, tile):
         self.sink, self.tile = sink, tile
         self.version = 0
-        self.pixels = self.cover = self.stamp = self.shape = None
+        self.pixels = self.cover = self.stamp = self.shape = self.taken = None
         self.coder, self.coded = None, {}
 
     def look(self, cover):
@@ -79,8 +82,10 @@ class Screen:
         old = shape == self.shape and contains(cover, self.cover)
         if old and cover != self.cover:
             # What newly lies under Buddy's own window is no news, what came out from under it is.
+            # A picture that still shows that place must not go out any more.
             paint(self.pixels, shape, cover)
-        if not old or not same(self.pixels, pixels, shape):
+            self.coded = {}
+        if not old or not same(self.pixels, pixels, shape, info.width / self.tile.width):
             self.version += 1
             self.pixels, self.coded = pixels, {}
         if shape != self.shape:
@@ -89,6 +94,7 @@ class Screen:
             if stride != info.stride[0]:
                 self.meta = (info.finfo.format, info.width, info.height, 1, [0, 0, 0, 0], [stride, 0, 0, 0])
         self.caps, self.stamp, self.shape, self.cover = caps, stamp, shape, cover
+        self.taken = taken(buffer)
         return True
 
     def picture(self, focus):
@@ -101,7 +107,12 @@ class Screen:
                     # One per monitor. A second one for the other size would keep its memory.
                     self.drop()
                     self.coder = Coder(self.caps, *size)
-                self.coded[size] = self.coder.code(self.pixels, self.meta)
+                try:
+                    self.coded[size] = self.coder.code(self.pixels, self.meta)
+                except RuntimeError:
+                    # What comes out of it later would be taken for the next picture.
+                    self.drop()
+                    raise
             return self.coded[size]
 
         return size, code
@@ -115,15 +126,19 @@ class Screen:
 class Stills:
     """Answers requests for pictures, without holding up the input.
 
-    ``{"stills": 5, "focus": 1, "have": {"0": [7, 1280]}, "cover": [x, y, width, height]}`` asks
-    for every monitor whose picture is newer than version 7 or needs more than 1280 pixels in
-    width. ``focus`` is the monitor that gets every pixel. Each picture is a line of its own,
-    and the last line names the version of every monitor.
+    ``{"stills": 5, "focus": 1, "have": {"0": [7, 1280]}}`` asks for every monitor whose picture
+    is newer than version 7 or needs more than 1280 pixels in width. ``focus`` is the monitor
+    that gets every pixel. Each picture is a line of its own, and the last line names the version
+    of every monitor and when the capture took it, in the time of the video frames.
+
+    ``{"cover": [x, y, width, height]}`` says where Buddy's own window is from now on, also for a
+    picture that is just being made.
     """
 
     def __init__(self, tiles, emit):
         self.tiles, self.emit = tiles, emit
         self.screens = {}
+        self.cover = None
         self.requests = queue.Queue()
         self.pool = ThreadPoolExecutor(max(1, len(tiles)))
         threading.Thread(target=self.serve, daemon=True).start()
@@ -132,37 +147,46 @@ class Stills:
         self.screens[index] = Screen(sink, self.tiles[index])
 
     def ask(self, request):
-        self.requests.put(request)
+        if "cover" in request:
+            self.cover = request["cover"]
+        else:
+            self.requests.put(request)
 
     def serve(self):
         while request := self.requests.get():
             number = request.get("stills")
             try:
                 focus, have = request.get("focus"), request.get("have") or {}
-                cover = request.get("cover")
                 work = [
-                    self.pool.submit(self.one, number, i, screen, i == focus, have.get(str(i)), cover)
+                    self.pool.submit(self.one, number, i, screen, i == focus, have.get(str(i)))
                     for i, screen in sorted(self.screens.items())
                 ]
+                # Also after a fault in one of them. Two requests never share a monitor.
+                wait(work)
                 found = [job.result() for job in work]
                 self.emit(still=number, done=True, screens=[f for f in found if f])
             except Exception as error:  # The session goes on, the planner gets the small picture.
                 self.emit(still=number, done=True, error=str(error)[:200] or type(error).__name__)
 
-    def one(self, number, index, screen, focus, have, cover):
-        if not screen.look(cover):
-            return None
-        (width, height), code = screen.picture(focus)
+    def one(self, number, index, screen, focus, have):
         version, seen = have or (0, 0)
-        about = {"index": index, "version": screen.version}
-        if version == screen.version and seen >= width:
-            return {**about, "new": False}
+        for _ in range(TRIES):
+            cover = self.cover
+            if not screen.look(cover):
+                return None
+            (width, height), code = screen.picture(focus)
+            about = {"index": index, "version": screen.version, "ts": screen.taken}
+            if version == screen.version and seen >= width:
+                return {**about, "new": False}
+            jpeg = code()
+            if cover == self.cover:
+                break
         self.emit(
             still=number,
             **about,
             width=width,
             height=height,
-            jpeg=base64.b64encode(code()).decode(),
+            jpeg=base64.b64encode(jpeg).decode(),
         )
         return {**about, "new": True}
 

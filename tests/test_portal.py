@@ -3,14 +3,16 @@
 import base64
 import os
 import threading
+import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from buddy import pictures
 from buddy.monitors import Tile
 
 try:
-    from buddy import portal, stills
+    from buddy import portal, seat, stills
     from buddy.mutter import Gst
 except (ImportError, ValueError):  # The engine's own environment has neither of them.
     portal = None
@@ -111,15 +113,16 @@ class Pictures(unittest.TestCase):
                 pixels[start : start + w * 4] = b"\xff" * (w * 4)
         buffer = Gst.Buffer.new_wrapped(bytes(pixels))
         Pictures.clock += 1
-        buffer.pts = Pictures.clock
+        buffer.pts = Pictures.clock * Gst.MSECOND
         caps = f"video/x-raw,format=BGRx,width={width},height={height},framerate=30/1"
         return Gst.Sample.new(buffer, Gst.Caps.from_string(caps), None, None)
 
-    def ask(self, focus=0, **more):
+    def ask(self, focus=0, cover=None):
         """The sizes of the pictures that came back, by monitor."""
         self.lines.clear()
         self.answered.clear()
-        self.stills.ask({"stills": 1, "focus": focus, "have": self.have, **more})
+        self.stills.ask({"cover": cover})
+        self.stills.ask({"stills": 1, "focus": focus, "have": self.have})
         self.assertTrue(self.answered.wait(10))
         self.assertNotIn("error", self.lines[-1])
         pictures = [line for line in self.lines if "jpeg" in line]
@@ -154,6 +157,82 @@ class Pictures(unittest.TestCase):
         self.assertEqual(self.ask(cover=window), {})
         self.assertEqual(self.ask(cover=[600, 0, 100, 90]), {})
         self.assertEqual(self.ask(), {0: (640, 480), 1: (426, 320)})
+
+    def test_a_window_that_moves_meanwhile_is_covered_as_well(self):
+        code, calls = stills.Coder.code, []
+
+        def slow(coder, pixels, meta):
+            calls.append(bytes(pixels[:4]))
+            if len(calls) == 1:
+                # It opens while the picture is being made, and the picture shows it already.
+                self.stills.ask({"cover": [0, 0, 100, 50]})
+            return code(coder, pixels, meta)
+
+        self.stills.screens = {0: self.stills.screens[0]}
+        self.shown[0] = self.draw(640, 480, (0, 0, 100, 50))
+        with patch.object(stills.Coder, "code", slow):
+            self.assertEqual(self.ask(), {0: (640, 480)})
+        grey = bytes([pictures.GREY]) * 4
+        self.assertEqual(calls, [b"\xff" * 4, grey])
+        # Known in one size only. The other one must not come from before the window was covered.
+        self.have = {}
+        self.assertEqual(self.ask(focus=1, cover=[0, 0, 100, 50]), {0: (426, 320)})
+
+    def test_a_slow_encoder_never_leaves_a_picture_behind(self):
+        self.ask()
+        self.shown[0] = self.draw(640, 480, (9, 9, 50, 50))
+        self.lines.clear()
+        self.answered.clear()
+        with patch.object(stills, "PATIENCE", 0):
+            self.stills.ask({"stills": 2, "focus": 0, "have": self.have})
+            self.assertTrue(self.answered.wait(10))
+        self.assertIn("error", self.lines[-1])
+        # The late picture went away with its encoder. The next one shows what is there now.
+        self.shown[0] = self.draw(640, 480, (0, 0, 640, 480))
+        self.assertEqual(self.ask(), {0: (640, 480)})
+        jpeg = next(line["jpeg"] for line in self.lines if line.get("index") == 0)
+        self.assertGreater(self.light(base64.b64decode(jpeg)), 200)
+
+    @staticmethod
+    def light(jpeg):
+        """The brightness of the middle of a picture."""
+        pipe = Gst.parse_launch(
+            "appsrc name=in ! jpegdec ! videoconvert ! video/x-raw,format=GRAY8 ! appsink name=out sync=false"
+        )
+        pipe.set_state(Gst.State.PLAYING)
+        try:
+            source = pipe.get_by_name("in")
+            source.set_property("caps", Gst.Caps.from_string("image/jpeg"))
+            source.emit("push-buffer", Gst.Buffer.new_wrapped(jpeg))
+            pixels = pipe.get_by_name("out").emit("try-pull-sample", 5 * Gst.SECOND).get_buffer()
+            return pixels.extract_dup(pixels.get_size() // 2 + 320, 1)[0]
+        finally:
+            pipe.set_state(Gst.State.NULL)
+
+    def test_a_fault_on_one_monitor_waits_for_the_others(self):
+        slow, busy = stills.Screen.look, []
+
+        def look(screen, cover):
+            if screen is self.stills.screens[0]:
+                raise RuntimeError("gone")
+            busy.append(1)
+            time.sleep(0.1)
+            found = slow(screen, cover)
+            busy.pop()
+            return found
+
+        self.stills.emit = lambda **line: (line.get("done") and busy.append("late")) if busy else self.emit(**line)
+        with patch.object(stills.Screen, "look", look):
+            self.stills.ask({"stills": 3, "focus": 0, "have": {}})
+            self.assertTrue(self.answered.wait(10))
+        self.assertEqual((busy, self.lines[-1]["error"]), ([], "gone"))
+
+    def test_a_picture_carries_the_time_of_its_video_frame(self):
+        self.ask()
+        for screen in self.lines[-1]["screens"]:
+            buffer = self.shown[screen["index"]].get_buffer()
+            self.assertEqual(screen["ts"], seat.taken(buffer))
+            self.assertEqual(screen["ts"], buffer.pts // 1000)
 
     def test_a_monitor_can_change_its_size(self):
         self.ask()

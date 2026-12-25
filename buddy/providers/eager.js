@@ -174,7 +174,7 @@
     chain++;
     turn++;
     acting = true;
-    emit("call", {id:response, name:"input", args:{steps, scope:answer.scope, aim:answer.aim}, response});
+    emit("call", {id:response, name:"input", args:{steps, scope:answer.scope, aim:answer.aim}, response, stamps:answer.stamps});
   }
   const QUESTION = {
     de: {reaches_people:"Soll ich das so abschicken?", deletes:"Soll ich das wirklich löschen?"},
