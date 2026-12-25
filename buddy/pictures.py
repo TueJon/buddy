@@ -5,7 +5,7 @@ import math
 FOCUS = 1.0
 SIDE = 2 / 3
 # A text cursor in logical pixels: at most this wide and at least this high.
-CARET = 3, 12
+CARET = 3, 14
 GREY = 0x60
 
 
@@ -57,7 +57,7 @@ def same(old, new, shape, scale=1):
     """Whether a raw picture still shows what the last one did.
 
     A blinking text cursor does not count: a planner loses nothing by its other half. It is one
-    solid upright line. Anything lower, like a new full stop, is a change.
+    solid upright line. Anything lower or of another shape, like a new full stop, is a change.
     """
     if old == new:
         return True
@@ -67,13 +67,17 @@ def same(old, new, shape, scale=1):
     rows = [y for y in range(height) if old[y * stride : (y + 1) * stride] != new[y * stride : (y + 1) * stride]]
     if not lowest <= len(rows) == rows[-1] - rows[0] + 1 <= height // 8:
         return False
-    left, right = width, -1
+    span = None
     for y in rows:
         a, b = (int.from_bytes(p[y * stride : (y + 1) * stride], "big") for p in (old, new))
         apart = a ^ b
         # The first byte of the row is the highest one of the number.
-        left = min(left, (stride - (apart.bit_length() + 7) // 8) // size)
-        right = max(right, (stride - 1 - ((apart & -apart).bit_length() - 1) // 8) // size)
-        if right - left >= widest:
+        left = (stride - (apart.bit_length() + 7) // 8) // size
+        right = (stride - 1 - ((apart & -apart).bit_length() - 1) // 8) // size
+        if right - left >= widest or (left, right) != (span or (left, right)):
+            return False
+        span = left, right
+        cells = (slice(y * stride + x * size, y * stride + (x + 1) * size) for x in range(left, right + 1))
+        if any(old[cell] == new[cell] for cell in cells):
             return False
     return True

@@ -276,6 +276,108 @@ class EngineChecks(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIn("changed or moved after your view", reason)
 
+    # The object moves on before the still picture and again after it.
+    GLIDE = """
+          const glide = async (to, ms) => {
+            const start = object.x, from = performance.now();
+            for (let at; (at = performance.now() - from) < ms; await sleep(8))
+              object.x = start + (to - start) * at / ms;
+            object.x = to;
+          };
+          const visit = async (first, seen, last, ...stamps) => {
+            object.x = first;
+            await sleep(1500);
+            emit("begin", {response:"r", picture:true});
+            await glide(seen, 220);
+            await sleep(40);
+            const {ts} = still;
+            await sleep(300);
+            await glide(last, 400);
+            await sleep(400);
+            return ts;
+          };"""
+
+    async def test_an_empty_place_is_not_taken_for_the_object_beside_it(self):
+        # The place was free in the still picture and is under the object now.
+        for name, way, place, tiles in (
+            ("beside", (300, 334, 300), 292, None),
+            ("at the edge of the monitor", (36, 64, 36), 22, None),
+            ("on the next monitor", (48, 104, 48), 742, [[0, 0, 720, 900], [720, 0, 720, 900]]),
+        ):
+            with self.subTest(name):
+                result, state = await self.play(
+                    """async () => {
+                  %s
+                  %s
+                  const ts = await visit(%d, %d, %d), step = "click %d.00 470.00";
+                  emit("call", {id:"x", name:"input", args:{steps:[step], scope:"application"}, response:"r", stamps:[ts, ts]});
+                  for (let i = 0; i < 300 && !results.x; i++) await sleep(10);
+                  return [results.x?.reason || done.at(-1)?.steps[0] || "no result", await act("r", "click 900.50 700.50", null, null)];
+                }"""
+                    % (self.ACT, self.GLIDE, *way, place),
+                    grid=None,
+                    boundaries=True,
+                    tiles=tiles,
+                    sharp=True,
+                )
+                self.assertIn("changed or moved after your view", result)
+                self.assertEqual(state, "click 900.50 700.50")
+
+    async def test_a_place_that_was_covered_in_the_still_picture_is_refused(self):
+        first, second = await self.play(
+            """async () => {
+          %s
+          const push = window.push;
+          let ts = 0;
+          window.push = frame => { ts = frame.ts; push(frame); };
+          object.x = 740;
+          await sleep(1200);
+          // The screen rests from here on, so no new frame shows that the window went away.
+          window.push = () => {};
+          await sleep(200);
+          emit("begin", {response:"r", picture:true});
+          await sleep(200);
+          cover([null]);
+          await sleep(800);
+          const first = await act("r", "click 740.50 450.50", ts);
+          emit("begin", {response:"s", picture:true});
+          return [first, await act("s", "click 740.50 450.50", ts)];
+        }"""
+            % self.ACT,
+            grid=None,
+            boundaries=True,
+            mask=[[640, 350, 200, 200]],
+            sharp=True,
+        )
+        self.assertIn("changed or moved after your view", first)
+        self.assertEqual(second, "click 740.50 450.50")
+
+    async def test_a_place_that_never_rests_is_clicked_at_the_third_request(self):
+        states = await self.play(
+            """async () => {
+          %s
+          object.x = 300;
+          await sleep(1000);
+          const out = [];
+          for (const [i, x] of [600, 300, 600].entries()) {
+            // Every answer starts right after the refusal, while the screen still rests.
+            emit("begin", {response:"r" + i, picture:true});
+            const {ts} = still;
+            await sleep(400);
+            object.x = x;
+            await sleep(500);
+            out.push(await act("r" + i, "click 300.50 450.50", ts));
+          }
+          return out;
+        }"""
+            % self.ACT,
+            grid=None,
+            boundaries=True,
+            sharp=True,
+        )
+        self.assertTrue(all("Look at the current screen" in state for state in states[:2]), states)
+        self.assertEqual(states[2], "click 300.50 450.50")
+
     async def test_a_late_monitor_is_known_from_its_still_picture(self):
         states = await self.play(
             """async () => {

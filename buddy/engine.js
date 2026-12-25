@@ -120,13 +120,14 @@ async (params, adapter, speech) => {
   }
   const AREA = (2*R + 1) ** 2, SPARSE = (Math.floor(2*R / 4) + 1) ** 2;
   const inside = (x, y) => x >= R && y >= R && x < W-R && y < H-R;
-  const flat = (a, x, y) => {
+  const contrast = (a, x, y) => {
     let mean = 0, spread = 0;
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) mean += a[(y+j)*W + x+i];
     mean /= AREA;
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) spread += Math.abs(a[(y+j)*W + x+i] - mean);
-    return spread / AREA < 6;
+    return spread / AREA;
   };
+  const flat = (a, x, y) => contrast(a, x, y) < 6;
   // Find the pointed patch of one view near a place in another one.
   // A missing, plain or ambiguous match is null, never a guess.
   function find(a, x, y, b, cx, cy, reach) {
@@ -153,9 +154,8 @@ async (params, adapter, speech) => {
     return {x:best[1], y:best[2]};
   }
   // Follow the patch through every later view. Only continuous motion counts.
-  // `known` is the time at which the pointed place itself was seen, if that was later.
-  function track(view, x, y, current, known = view.at) {
-    if (flat(view.pixels, x, y)) return null;
+  function follow(view, x, y, current) {
+    if (!inside(x, y) || flat(view.pixels, x, y)) return null;
     const path = [{at:view.at, x, y}];
     let lost = 0;
     for (const next of [...views.filter(v => v.at > view.at), current]) {
@@ -165,14 +165,27 @@ async (params, adapter, speech) => {
       if (spot) { path.push({at:next.at, ...spot}); lost = 0; }
       else if (next === current || ++lost > 1) return null;
     }
-    const before = path.findLast(p => p.at <= known), after = path.find(p => p.at >= known);
-    const part = (known - before.at) / (after.at - before.at || 1);
-    // What was farther away at that time is another thing. The rest moved along with the place.
-    const dx = x - before.x - part * (after.x - before.x), dy = y - before.y - part * (after.y - before.y);
-    if (Math.hypot(dx, dy) > 2 * R) return null;
-    const last = path.at(-1), end = {at:last.at, x:last.x + dx, y:last.y + dy};
-    for (const p of path) { p.x += dx; p.y += dy; }
-    const back = path.findLast(p => end.at - p.at >= 200) || path[0];
+    return path;
+  }
+  // `seen` is the view in which the pointed place itself was seen, if that was a later one.
+  function track(view, x, y, current, seen = view) {
+    const path = follow(view, x, y, current);
+    if (!path) return null;
+    if (seen !== view) {
+      const before = path.findLast(p => p.at <= seen.at), after = path.find(p => p.at >= seen.at);
+      const part = (seen.at - before.at) / (after.at - before.at || 1);
+      const dx = Math.round(x - before.x - part * (after.x - before.x));
+      const dy = Math.round(y - before.y - part * (after.y - before.y));
+      for (const p of path) { p.x += dx; p.y += dy; }
+      // What lay here shows how far things moved until then. What was meant came from as far
+      // away. It counts only if it really looks the same where it was seen and where it is now.
+      const [from] = path, to = path.at(-1), here = tileAt(2 * x, 2 * y);
+      if ([from, to].some(p => !inside(p.x, p.y) || tileAt(2 * p.x, 2 * p.y) !== here)) return null;
+      const detail = contrast(view.pixels, from.x, from.y), limit = Math.min(15, detail / 2);
+      const apart = (v, a, b) => distance(view.pixels, from.x, from.y, v.pixels, a, b, Infinity) / AREA;
+      if (detail < 6 || apart(seen, x, y) > limit || apart(current, to.x, to.y) > limit) return null;
+    }
+    const end = path.at(-1), back = path.findLast(p => end.at - p.at >= 200) || path[0];
     const dt = Math.max(1, end.at - back.at);
     // One step that makes up most of the way is a jump or a lookalike. It says
     // nothing about speed, so leading it would press an empty place.
@@ -240,9 +253,10 @@ async (params, adapter, speech) => {
   const responses = new Map();
   let doubted = null;
   // The view with the picture that the planner got of a monitor, or the first one after it.
-  function pictureOf(index, stamp) {
+  // Buddy's own window can come or go without a new frame, so the start of the answer counts.
+  function pictureOf(index, stamp, seen) {
     const first = views.find(v => v.drawn[index] >= stamp);
-    return first && views.findLast(v => v.drawn[index] === first.drawn[index]);
+    return first && (views.findLast(v => v.drawn[index] === first.drawn[index] && v.at <= seen) || first);
   }
   function aim(step, seen, stamps) {
     const match = /^(click|double|rightclick|scroll|drag)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)(.*)$/.exec(step);
@@ -250,9 +264,10 @@ async (params, adapter, speech) => {
     const x = Number(match[2]) >> 1, y = Number(match[3]) >> 1;
     if (!inside(x, y)) return {step};
     const index = tileAt(Number(match[2]), Number(match[3])), stamp = stamps?.[index];
-    const still = Number.isFinite(stamp) ? pictureOf(index, stamp) : null;
+    const still = Number.isFinite(stamp) ? pictureOf(index, stamp, seen) : null;
     // The video has nothing newer than the still picture, so nothing is known to have moved.
     if (Number.isFinite(stamp) && !still) return {step};
+    const begun = still ? seen : 0;
     if (still) seen = still.at;
     const received = still ? [still] : views.filter(v => v.sent && v.at <= seen).reverse();
     if (!received.length) return {step};
@@ -279,7 +294,7 @@ async (params, adapter, speech) => {
     // could see when it was refused. Pictures still under way then do not count.
     // The third request passes in any case, or a playing video could never be clicked.
     const again = doubted && Math.hypot(x - doubted.x, y - doubted.y) <= 6 &&
-      seen - doubted.at < 10000 && received[0].at > doubted.at ? doubted : null;
+      seen - doubted.at < 10000 && Math.max(begun, received[0].at) > doubted.at ? doubted : null;
     doubted = null;
     const insisted = again?.count > 1;
     const stable = !changed.some(v => v === candidates[0] || (v.at >= ready &&
@@ -297,9 +312,11 @@ async (params, adapter, speech) => {
     // aims at its middle, so the middle of the first unbroken run is the best view.
     // The known picture is the right view, but a poor frame can not be followed. Then one
     // from shortly before shows how the place has moved since.
-    const run = [], from = still ? views.filter(v => v.at <= still.at && v.at > still.at - 300).reverse() : changed;
+    // Where that picture is plain, there was nothing to follow.
+    const run = [], from = !still ? changed : flat(still.pixels, x, y) ? []
+      : views.filter(v => v.at <= still.at && v.at > still.at - 300).reverse();
     for (const view of from) {
-      const spot = track(view, x, y, current, still?.at);
+      const spot = track(view, x, y, current, still || view);
       if (spot) run.push(spot);
       if (spot ? still : run.length) break;
     }
@@ -315,7 +332,7 @@ async (params, adapter, speech) => {
     const on = ([l, t, w, h], a, b) => a >= l && a < l + w && b >= t && b < t + h;
     let px = Math.round(2 * (spot.x + spot.vx * lead)), py = Math.round(2 * (spot.y + spot.vy * lead));
     // A lead never leaves the monitor the object is on.
-    if (!on(tiles.find(tile => on(tile, 2 * spot.x, 2 * spot.y)), px, py)) { px = 2 * spot.x; py = 2 * spot.y; }
+    if (index < 0 || !on(tiles[index], px, py)) { px = 2 * spot.x; py = 2 * spot.y; }
     const moved = [px - Number(match[2]), py - Number(match[3])];
     if (Math.hypot(...moved) < 3) return {step, why};
     stats.retargeted++;
