@@ -20,6 +20,7 @@ class Desktop:
         self.closed = threading.Event()
         self.session = None
         self.paths = {}
+        self.real = {}
         self.pointer_ready = self.keyboard_ready = False
         self.trace = os.getenv("BUDDY_TRACE_INPUT") == "1"
 
@@ -96,7 +97,7 @@ class Desktop:
         if method == "NotifyPointerMotionRelative":
             return
         if method == "NotifyPointerMotionAbsolute":
-            node, x, y = locate(self.tiles, *args)
+            node, x, y = locate(self.tiles, *args, self.real)
             args = (self.paths[node], x, y)
             if not self.pointer_ready:
                 self.control(method, V(pattern, args))

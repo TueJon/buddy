@@ -9,6 +9,15 @@ class Monitors(unittest.TestCase):
         self.assertEqual(tiles[0].rect(), [0, 0, 1440, 810])
         self.assertEqual(locate(tiles, 900, 450), (5, 1200, 600))
 
+    def test_a_scaled_monitor_counts_in_pixels_of_its_picture(self):
+        tiles = arrange([
+            (5, {"size": (1920, 1080), "position": (0, 0)}),
+            (6, {"size": (1920, 1080), "position": (1920, 0)}),
+        ])
+        real = {5: (3840, 2160)}
+        self.assertEqual(locate(tiles, 360, 202, real), (5, 1920, 1080))
+        self.assertEqual(locate(tiles, 1080, 202, real), (6, 960, 540))
+
     def test_order_and_edges(self):
         screens = [
             (n, {"size": (1920, 1080), "position": (x, 0)})

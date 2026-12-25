@@ -53,6 +53,7 @@ class Portal:
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
         self.trace = os.getenv("BUDDY_TRACE_INPUT") == "1"
         self.session = None
+        self.real = {}
         self.closed = threading.Event()
 
     def call(self, interface, method, params, path=ROOT):
@@ -153,7 +154,7 @@ class Portal:
 
     def send(self, method, pattern, args, *, interrupted=None):
         if method == "NotifyPointerMotionAbsolute":
-            values = V("(oa{sv}udd)", (self.session, {}, *locate(self.tiles, *args)))
+            values = V("(oa{sv}udd)", (self.session, {}, *locate(self.tiles, *args, self.real)))
         elif method == "NotifyPointerMotionRelative":
             # Never nudge the pointer beyond the selected monitor.
             return
@@ -192,6 +193,11 @@ class View:
         # The element works on a copy of the portal's descriptor and leaves this one open.
         source = self.pipe.get_by_name("screen")
         self.fd = source.get_property("fd") if source else -1
+
+    def size(self):
+        """Width and height of the captured picture, in real pixels."""
+        caps = self.pipe.get_by_name("raw").get_static_pad("sink").get_current_caps()
+        return tuple(caps.get_structure(0).get_value(k) for k in ("width", "height"))
 
     def trouble(self):
         """Why the pipeline ended, or an empty text."""
@@ -272,6 +278,7 @@ def main():
                 portal.closed.set()
 
     def show(index, view, first):
+        portal.real[portal.tiles[index].node] = view.size()
         for target, args in (
             (capture, (view.sink, portal.closed, first, index)),
             (monitor, (view.pipe.get_bus(),)),

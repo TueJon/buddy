@@ -50,10 +50,16 @@ def arrange(streams):
     return tiles
 
 
-def locate(tiles, x, y):
+def locate(tiles, x, y, real=None):
+    """The monitor at a position of the video, and the position on it.
+
+    ``real`` has the size of the captured picture of each node. With a scale above 100 % it is larger
+    than the monitor in logical pixels, and the compositor counts in pixels of that picture.
+    """
     for t in tiles:
         if t.x <= x < t.x + t.w and t.y <= y < t.y + t.h:
-            return t.node, (x - t.x) * t.width / t.w, (y - t.y) * t.height / t.h
+            width, height = (real or {}).get(t.node, (t.width, t.height))
+            return t.node, (x - t.x) * width / t.w, (y - t.y) * height / t.h
     raise ValueError("Outside shared monitors")
 
 

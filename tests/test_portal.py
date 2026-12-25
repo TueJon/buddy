@@ -57,6 +57,21 @@ class Capture(unittest.TestCase):
             view.close()
         again.assert_not_called()
 
+    def test_the_pointer_counts_in_pixels_of_the_captured_picture(self):
+        source = "videotestsrc ! video/x-raw,width=3840,height=2160"
+        desktop = portal.Portal.__new__(portal.Portal)
+        desktop.session, desktop.source = "/session", lambda tile: source
+        # A monitor at 200 %: 1920 logical pixels, 3840 real ones.
+        tile = Tile(7, 1920, 1080, 0, 0, 1440, 810)
+        view = portal.View(desktop, tile, 1)
+        self.addCleanup(view.close)
+        self.assertEqual(view.first(5, threading.Event())[1], "ok")
+        desktop.tiles, desktop.real, desktop.trace = [tile], {7: view.size()}, False
+        sent = []
+        desktop.call = lambda interface, method, values: sent.append(values.unpack()[2:])
+        desktop.send("NotifyPointerMotionAbsolute", "(sdd)", (720, 405))
+        self.assertEqual(sent, [(7, 1920, 1080)])
+
     def test_a_retry_is_not_switched_on_after_the_end(self):
         closed = threading.Event()
         closed.set()
