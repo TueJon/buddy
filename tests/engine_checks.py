@@ -660,7 +660,7 @@ class EngineChecks(unittest.IsolatedAsyncioTestCase):
           emit("begin", {response:"old", picture:true});
           await sleep(20);
           %s
-          await sleep(20);
+          await sleep(150);  // The engine keeps a view of the screen every 66 ms.
           emit("begin", {response:"new", picture:true});
           emit("begin", {response:"stream"});
           return [await act("new", "click 900 100"), await act("stream", "click 900 200"), await act("old", "click 900 300")];
