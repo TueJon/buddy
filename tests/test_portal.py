@@ -20,14 +20,14 @@ else:
 
 class Desktop:
     def __init__(self, source):
-        self.source = lambda tile: source
+        self.source, self.real = lambda tile: source, {}
 
 
 @unittest.skipUnless(portal, "needs PyGObject and GStreamer")
 class Capture(unittest.TestCase):
     def view(self, source, attempt=1):
         def pipeline(source, *_):
-            return Gst.parse_launch(f"{source} ! appsink name=frames sync=false")
+            return Gst.parse_launch(f"{source} ! identity name=raw ! appsink name=frames sync=false")
 
         with patch.object(portal, "pipeline", pipeline):
             view = portal.View(
@@ -60,13 +60,13 @@ class Capture(unittest.TestCase):
     def test_the_pointer_counts_in_pixels_of_the_captured_picture(self):
         source = "videotestsrc ! video/x-raw,width=3840,height=2160"
         desktop = portal.Portal.__new__(portal.Portal)
-        desktop.session, desktop.source = "/session", lambda tile: source
+        desktop.session, desktop.source, desktop.real = "/session", lambda tile: source, {}
         # A monitor at 200 %: 1920 logical pixels, 3840 real ones.
         tile = Tile(7, 1920, 1080, 0, 0, 1440, 810)
         view = portal.View(desktop, tile, 1)
         self.addCleanup(view.close)
         self.assertEqual(view.first(5, threading.Event())[1], "ok")
-        desktop.tiles, desktop.real, desktop.trace = [tile], {7: view.size()}, False
+        desktop.tiles, desktop.trace = [tile], False
         sent = []
         desktop.call = lambda interface, method, values: sent.append(values.unpack()[2:])
         desktop.send("NotifyPointerMotionAbsolute", "(sdd)", (720, 405))

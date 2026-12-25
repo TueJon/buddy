@@ -187,6 +187,7 @@ class View:
             # Request system memory explicitly on every other attempt.
             source += " ! video/x-raw"
         self.attempt = attempt
+        self.sizes, self.node = portal.real, tile.node
         self.pipe = pipeline(source, tile.h, tile.w)
         self.sink = self.pipe.get_by_name("frames")
         self.still = self.pipe.get_by_name("still")
@@ -220,6 +221,7 @@ class View:
             return None, self.trouble() or "startup failed"
         while not closed.is_set():
             if sample := self.sink.emit("try-pull-sample", Gst.SECOND // 10):
+                self.sizes[self.node] = self.size()
                 return sample, "ok"
             if trouble := self.trouble():
                 return None, trouble
@@ -278,7 +280,6 @@ def main():
                 portal.closed.set()
 
     def show(index, view, first):
-        portal.real[portal.tiles[index].node] = view.size()
         for target, args in (
             (capture, (view.sink, portal.closed, first, index)),
             (monitor, (view.pipe.get_bus(),)),
