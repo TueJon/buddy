@@ -36,4 +36,4 @@ The same as in the desktop app, and only named there (`buddy/providers/__init__.
 
 ## Tests
 
-`python -m unittest tests.test_android tests.test_android_server` needs no device. `tests/android_life.py` speaks everyday requests with synthetic voices and lets them run on emulators with invented contacts, `learn` improves `buddy/android_guide.txt` and keeps a change only if training and held-out tasks both stay as good. `tests/hear.py` shows what the recognizer hears in them.
+`/usr/bin/python3 -m unittest tests.test_android tests.test_android_server` needs no device, but PyGObject. `tests/android_life.py` speaks everyday requests with synthetic voices and lets them run on emulators with invented contacts, `learn` improves `buddy/android_guide.txt` and keeps a change only if training and held-out tasks both stay as good. `tests/hear.py` shows what the recognizer hears in them.

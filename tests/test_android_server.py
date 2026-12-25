@@ -8,11 +8,15 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 
-from buddy.android_server import Work, handler
+try:
+    from buddy.android_server import Work, handler
+except ImportError:  # The engine's own environment has no PyGObject.
+    Work = None
 
 TOKEN = "t" * 40
 
 
+@unittest.skipUnless(Work, "needs PyGObject")
 class Server(unittest.TestCase):
     def setUp(self):
         self.taps = []
