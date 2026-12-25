@@ -3,9 +3,9 @@ const fs=require('fs'),assert=require('assert'); let ch;
 global.RTCPeerConnection=class{createDataChannel(){return ch={readyState:'open',out:[],send(x){this.out.push(JSON.parse(x))}}}addTrack(){}addTransceiver(){}createOffer(){}setLocalDescription(){this.localDescription={sdp:''}}setRemoteDescription(){}close(){}};
 global.MediaStream=class{};
 const make=eval(fs.readFileSync('buddy/providers/eager.js','utf8')); const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function run(script,body,cfg={},ear=null){const calls=[],reqs=[],errs=[],halts=[];let a;const media={audio:{},video:{},play(){},offer:async()=>'',snapshot:()=>'x',corrected:()=>-Infinity,ear:()=>({blocks:ear?.blocks||[],wav:()=>''}),hear:ear&&(async()=>({input_tokens:0,output_tokens:0,...ear.says})),plan:async q=>{reqs.push(q);await sleep(60);return {steps:[],say:'',seen:'',aim:'',effect:'local',confirmed:false,scope:'application',...script(q,reqs.length)}}};
- a=make({pause:150,gap:40,...cfg},media,(t,d)=>{if(t==='call'){calls.push(d.args.steps);setTimeout(()=>a.result(d,{state:'sent'}),20)}if(t==='halt')halts.push(d.heard);if(t==='error')errs.push(d)});await a.open();
- const say=t=>ch.onmessage({data:JSON.stringify({type:'session.input_transcript.delta',delta:t})});await body(say,a);a.close();return{calls,reqs,errs,halts,told:ch.out.filter(m=>m.type==='session.commentary.append').map(m=>m.content)}}
+async function run(script,body,cfg={},ear=null){const calls=[],reqs=[],errs=[],halts=[],stamps=[];let a;const media={audio:{},video:{},play(){},offer:async()=>'',snapshot:()=>'x',corrected:()=>-Infinity,ear:()=>({blocks:ear?.blocks||[],wav:()=>''}),hear:ear&&(async()=>({input_tokens:0,output_tokens:0,...ear.says})),plan:async q=>{reqs.push(q);await sleep(60);return {steps:[],say:'',seen:'',aim:'',effect:'local',confirmed:false,scope:'application',...script(q,reqs.length)}}};
+ a=make({pause:150,gap:40,...cfg},media,(t,d)=>{if(t==='call'){calls.push(d.args.steps);stamps.push(d.stamps);setTimeout(()=>a.result(d,{state:'sent'}),20)}if(t==='halt')halts.push(d.heard);if(t==='error')errs.push(d)});await a.open();
+ const say=t=>ch.onmessage({data:JSON.stringify({type:'session.input_transcript.delta',delta:t})});await body(say,a);a.close();return{calls,reqs,errs,halts,stamps,told:ch.out.filter(m=>m.type==='session.commentary.append').map(m=>m.content)}}
 (async()=>{
  const send=q=>{const s=JSON.stringify(q.story);return q.story.some(x=>x[0]==='input'&&/enter.*sent/.test(x[1]))?{}:{steps:['key enter'],effect:'reaches_people',confirmed:true,say:'An Anna schicken?'}};
  let r=await run(send,async say=>{say('schick ihm das');await sleep(600)}); assert.deepEqual(r.calls,[]); assert.deepEqual(r.told,['An Anna schicken?']);
@@ -32,4 +32,9 @@ async function run(script,body,cfg={},ear=null){const calls=[],reqs=[],errs=[],h
  r=await run(q=>q.story.some(x=>x[0]==='user'&&x[1].endsWith('ja'))?{steps:['click 9 9'],effect:'deletes',confirmed:true}:{steps:['key enter'],effect:'reaches_people',say:'Schicken?'},async say=>{say('schick das');await sleep(500);say(' ja');await sleep(500)}); assert.deepEqual(r.calls,[]); assert.deepEqual(r.told,['Schicken?','Soll ich das wirklich löschen?']);
  r=await run(q=>({steps:['key enter'],effect:'reaches_people'}),async say=>{say('send it');await sleep(500)},{language:'en'}); assert.deepEqual(r.told,['Shall I send it like this?']);
  r=await run(del,async (say,a)=>{a.say('lösch die Gruppe');await sleep(500);a.say('ja');await sleep(500)}); assert.deepEqual(r.calls,[['click 9 9']]); assert.equal(r.reqs.at(-1).story.filter(x=>x[0]==='user').at(-1)[1].trim(),'ja');
+ // With a sharp picture of each monitor the small one stays at home. Steps that fit no monitor go back with the reason, not to the desktop.
+ r=await run((q,n)=>n===1?{steps:['click 7 1 1'],refused:'There is no monitor 7'}:q.story.some(x=>x[0]==='input'&&/sent$/.test(x[1]))?{}:{steps:['click 700.12 20.50'],stamps:[5,null]},async say=>{say('geh');await sleep(700)},{sharp:true});
+ assert.deepEqual(r.calls,[['click 700.12 20.50']]); assert.equal(r.reqs[0].image,null); assert.deepEqual(r.stamps,[[5,null]]); assert(r.reqs[1].story.some(x=>x[1]==='click 7 1 1 -> refused: There is no monitor 7'),JSON.stringify(r.reqs[1].story));
+ r=await run((q,n)=>({steps:[`click 700.${10+n} 20.50`]}),async say=>{say('geh');await sleep(900)},{sharp:true}); assert.equal(r.calls.length,2);
+ r=await run(()=>({}),async say=>{say('geh');await sleep(300)}); assert.equal(r.reqs[0].image,'x');
  console.log('adapter ok');process.exit(0)})().catch(e=>{console.error(e);process.exit(1)});

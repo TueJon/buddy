@@ -38,6 +38,7 @@ DEFAULTS = {
     "provider": "silent",
     "planner": "codex",
     "listener": "check",
+    "picture": "overview",
     "seconds": 1800,
     "pick": False,
     "keys": True,

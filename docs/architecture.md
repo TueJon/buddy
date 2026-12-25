@@ -19,11 +19,19 @@ flowchart TB
   engine <-->|sound, pictures, plans| openai
 ```
 
-1. The worker records the screens through Mutter or the desktop portal and packs them into one picture.
+1. The worker records the screens through Mutter or the desktop portal and packs them into one picture. It opens all of them at the same time (`startup.py`). A screen that gives no picture does not hold up the others: it stays dark, the worker refuses input there (`unseen.py`), and it joins as soon as its first picture arrives.
 2. Chrome holds the microphone and streams it to the recognizer. Words arrive while you speak.
-3. Every few words `providers/eager.js` asks the planner for the next step, with the conversation, the inputs so far and the current picture. Up to two requests overlap and the first that acts makes the other one stale.
+3. Every few words `providers/eager.js` asks the planner for the next step, with the conversation, the inputs so far and the current picture of the screens. Up to two requests overlap and the first that acts makes the other one stale.
 4. `engine.js` checks the target against the current picture and the worker sends the input.
 5. After each finished sentence a second recognition corrects misheard words.
+
+**One sharp picture per screen.** Three screens in one picture of 1440 pixels leave small text unreadable. So with the ChatGPT plan the planner can get every screen as a picture of its own (Preferences, "Picture of the screens"). `stills.py` in the worker takes them from the same capture before it is scaled down, and they go to `codex.py` without passing Chrome. The small video stays for motion and for the check of a target. `pictures.py` decides three things:
+
+- **Size.** One picture pixel for each logical pixel on the screen in focus and two thirds on the others, never more than the screen has. Number, resolution and scale of the screens need no setting.
+- **Focus.** The screen the user names, else the one Buddy works on or is about to work on, else the one with the pointer. The extension reports when it changes, only during a session. Without the extension it is the screen of the last input. If the planner needs another screen sharp, it answers `look N` and gets one more picture.
+- **News.** A screen that shows the same as the picture the planner already has in this conversation is not sent again. A blinking text cursor is no news: one solid upright line, at most 3 logical pixels wide and at least 14 high. Everything else is, down to a single dot.
+
+`sharp.py` keeps what each planner conversation has seen, writes positions with the number of the screen and turns the answer back into the coordinates of the small picture, so the checks and locks in `engine.js` are the same for both ways. A still picture carries the time of its video frame. `engine.js` therefore knows what the planner saw on each screen and follows a target from there, or from up to 300 ms before if that frame is too poor to follow. Then what it follows must look the same at the pointed place and where it is now. If the first still picture of a session fails, the session uses the small picture. The API route always does, because it would send and pay for every picture again with each request.
 
 The application never sees sound or pictures. The key is only in the environment of the service, and the worker does not get it.
 
@@ -35,7 +43,7 @@ The application never sees sound or pictures. The key is only in the environment
 
 `extension/` draws it, because only the Shell can keep something on top and place it on Wayland. `window.js` is the window, `orb.js` the ball that follows the voice, `extension.js` the connection to the app, the glow and the ripple. `ui/app.py` sends what to show as one JSON `Status` and owns all wording. `Buddy.message` and `Buddy.notice` in `ui/buddy.py` decide how long something is worth reading.
 
-**The model never sees it.** The window reports the area it covers with `Cover` whenever it moves or changes size: the full size before it grows, and the old place for another 350 ms after it moved or shrank, because the video arrives a little late. `monitors.project` turns the area into one rectangle per shared monitor, and `engine.js` paints it grey in the picture itself, so the planner, the comparison of pictures and a recording get the same. The pixels below are kept and come back at once when the window leaves. A click into the grey area is refused, and so is one at a place that was just uncovered, until the model has looked again. Only the current rectangle is lost, not the room it could grow into.
+**The model never sees it.** The window reports the area it covers with `Cover` whenever it moves or changes size: the full size before it grows, and the old place for another 350 ms after it moved or shrank, because the video arrives a little late. `monitors.project` turns the area into one rectangle per shared monitor, and `engine.js` paints it grey in the picture itself, so the planner, the comparison of pictures and a recording get the same. The worker hears of every move at once, also while it takes a picture, greys out the same area in the sharp pictures, and what changes below it does not count as news. The pixels below are kept and come back at once when the window leaves. A click into the grey area is refused, and so is one at a place that was just uncovered, until the model has looked again. Only the current rectangle is lost, not the room it could grow into.
 
 **It keeps clear of GNOME's messages.** They appear at the top centre too and take the keyboard when the pointer is there. While the window is shown they appear at the side.
 

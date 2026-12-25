@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import shutil
@@ -10,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from buddy.intake import operate
-from buddy.monitors import Tile
+from buddy.monitors import Tile, locate
 from buddy.providers import KEYS, Eager, Gemini, Hosted, script
 from tests.voice import classify
 
@@ -94,6 +95,26 @@ class Intake(unittest.TestCase):
         self.assertEqual(self.wait(1)[0]["reason"], "interrupted by user")
         self.assertFalse(self.pressed()[-1][-1])
 
+    def test_a_drag_to_another_monitor_goes_over_the_desktop(self):
+        self.desktop.tiles = [
+            Tile(n, 1920, 1080, 720 * (n % 2), 404 * (n // 2), 720, 404, 1920 * n) for n in range(3)
+        ]
+        drag = {"kind": "drag", "x": 1400.5, "y": 200.25, "x2": 30, "y2": 600}
+        self.tell({"steps": [drag], "epoch": 0, "id": 1})
+        self.assertEqual(self.wait(1)[0]["state"], "dispatched")
+        moves = [e for e in self.desktop.log if e[0] == "NotifyPointerMotionAbsolute"]
+        # In the video the third monitor lies below the first. The straight way would cross both.
+        found = [locate(self.desktop.tiles, *e[1:])[0] for e in moves]
+        self.assertEqual(found, [1] * 7 + [2] * 6)
+        self.assertEqual((moves[0][1:], moves[-1][1:]), ((1400.5, 200.25), (30, 600)))
+
+    def test_pictures_are_asked_for_beside_the_input(self):
+        asked = []
+        desktop = Desktop()
+        lines = b"".join(json.dumps(v).encode() + b"\n" for v in ({"stills": 1, "have": {}}, "stop"))
+        operate(desktop, None, 0, stream=io.BytesIO(lines), emit=self.emit, stills=asked.append)
+        self.assertEqual((asked, self.replies), ([{"stills": 1, "have": {}}], []))
+
     def test_queue_behind_a_correction_never_runs(self):
         self.tell(
             {"steps": [{"kind": "wait"}], "epoch": 0, "id": 1},
@@ -115,6 +136,75 @@ class Intake(unittest.TestCase):
         )
         states = [r["state"] for r in self.wait(4)]
         self.assertEqual(states, ["dispatched", "blocked", "dispatched", "blocked"])
+
+    def hide_the_left_half(self):
+        left, right = (
+            Tile(0, 720, 900, 0, 0, 720, 900),
+            Tile(1, 720, 900, 720, 0, 720, 900),
+        )
+        self.desktop.tiles, self.desktop.missing = [right], [left]
+
+    def test_no_input_reaches_a_monitor_without_a_picture(self):
+        self.hide_the_left_half()
+        typing = {"steps": [{"kind": "type", "text": "a"}]}
+        self.tell(self.click(20, id=1), {**typing, "id": 2})
+        replies = self.wait(2)
+        self.assertEqual([r["state"] for r in replies], ["blocked"] * 2)
+        self.assertIn("no picture of this monitor", replies[0]["reason"])
+        self.assertIn("Click a visible target first", replies[1]["reason"])
+        self.assertEqual(self.desktop.log, [])
+        # Buddy's own click on a visible monitor aims the keyboard, until the next phrase.
+        self.tell(
+            self.click(900, id=3), {**typing, "id": 4}, {**typing, "id": 5, "turn": 2}
+        )
+        states = [r["state"] for r in self.wait(5)[2:]]
+        self.assertEqual(states, ["dispatched", "dispatched", "blocked"])
+
+    def test_a_click_aims_the_keyboard_only_for_a_while(self):
+        self.hide_the_left_half()
+        typing = {"steps": [{"kind": "type", "text": "a"}]}
+        pause = {"steps": [{"kind": "wait"}]}
+        with patch("buddy.intake.AIMED", 0.4):
+            self.tell(self.click(900, id=1), {**typing, "id": 2})
+            self.wait(2)
+            # Every input extends the time, a mere wait does not.
+            for count in (3, 4):
+                time.sleep(0.25)
+                self.tell({**typing, "steps": typing["steps"] * count, "id": count})
+                self.wait(count)
+            time.sleep(0.25)
+            self.tell({**pause, "id": 5})
+            self.wait(5)
+            time.sleep(0.25)
+            self.tell({**typing, "id": 6})
+            states = [r["state"] for r in self.wait(6)]
+        self.assertEqual(states, ["dispatched"] * 5 + ["blocked"])
+
+    def test_waits_before_typing_count_as_time_too(self):
+        self.hide_the_left_half()
+
+        def typing(text, waits):
+            return [{"kind": "wait"}] * waits + [{"kind": "type", "text": text}]
+
+        with patch("buddy.intake.AIMED", 1):
+            self.tell(
+                self.click(900, id=1),
+                {"steps": typing("a", 1), "id": 2},
+                {"steps": typing("b", 4), "id": 3},
+            )
+            replies = self.wait(3)
+        self.assertEqual([r["state"] for r in replies[:2]], ["dispatched"] * 2)
+        self.assertIn("Click a visible target first", replies[2].get("reason", ""))
+
+    def test_a_monitor_that_joins_is_a_normal_one(self):
+        self.hide_the_left_half()
+        self.tell(self.click(20, id=1))
+        self.wait(1)
+        self.desktop.tiles, self.desktop.missing = Desktop().tiles, []
+        self.tell(
+            self.click(20, id=2), {"steps": [{"kind": "type", "text": "a"}], "id": 3}
+        )
+        self.assertEqual({r["state"] for r in self.wait(3)[1:]}, {"dispatched"})
 
     def test_stop_ends_input(self):
         self.tell("stop", self.click(20, epoch=0, id=1))

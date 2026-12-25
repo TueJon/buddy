@@ -26,6 +26,30 @@ VERBS = {
 }
 
 
+SCREENS = {
+    "left": _("left screen"),
+    "middle": _("middle screen"),
+    "right": _("right screen"),
+    "top": _("top screen"),
+    "bottom": _("bottom screen"),
+    "top-left": _("top left screen"),
+    "top-right": _("top right screen"),
+    "bottom-left": _("bottom left screen"),
+    "bottom-right": _("bottom right screen"),
+}
+
+
+def unseen(missing):
+    """Which screens Buddy can not see, in words."""
+    if not missing:
+        return ""
+    names = [SCREENS.get(s["where"]) or _("screen {number}").format(number=s["number"]) for s in missing]
+    return _(
+        "No picture yet: {screens}. Buddy sees nothing there and does nothing there. "
+        "It joins by itself as soon as a picture arrives."
+    ).format(screens=", ".join(names))
+
+
 def describe(steps):
     """One line for a batch of input."""
     parts = []
@@ -73,6 +97,7 @@ class Buddy(GObject.Object):
         self.items, self.caption = [], ""
         self.question = None
         self.muted = self.silent = False
+        self.missing = []
         self.began = self.live_at = None
         self.limit = None
         self.record = self.quota = None
@@ -99,10 +124,12 @@ class Buddy(GObject.Object):
 
     @property
     def notice(self):
-        """Something that did not fit: a refused text, an input held back, a silent microphone."""
+        """Something that did not fit, such as an input held back or a silent microphone."""
         if self.note and time.monotonic() < self.note_until:
             return self.note
-        return {"kind": "silent"} if self.silent and not self.muted else None
+        if self.silent and not self.muted:
+            return {"kind": "silent"}
+        return {"kind": "missing", "screens": self.missing} if self.missing else None
 
     def notify(self, kind, seconds, **more):
         number = self.note["id"] + 1 if self.note else 1
@@ -124,7 +151,7 @@ class Buddy(GObject.Object):
         s = self.settings
         options = {
             name: s[name]
-            for name in ("provider", "planner", "listener", "language", "seconds", "pick", "keys", "microphone", "keywords", "history", "debug")
+            for name in ("provider", "planner", "listener", "picture", "language", "seconds", "pick", "keys", "microphone", "keywords", "history", "debug")
         }
         if self.demo:
             options["demo"] = True
@@ -196,6 +223,10 @@ class Buddy(GObject.Object):
         """The model must not see or press the floating window, wherever it is now."""
         self.cover = box
         self.send(do="cover", box=box)
+
+    def pointing(self, at):
+        """The pointer of the user came to another monitor."""
+        self.send(do="pointer", at=at)
 
     def typing(self, on):
         """Buddy keeps its hands still while the user types to it."""
@@ -304,6 +335,8 @@ class Buddy(GObject.Object):
             self.emit("refused", event["text"])
         elif kind == "warn":
             self.silent = event["code"] == "silent" and not self.muted
+        elif kind == "screens":
+            self.missing = event["missing"]
         elif kind == "quota":
             self.quota = event
         self.emit("changed")

@@ -1,7 +1,8 @@
 // Provider-neutral live host. An adapter only translates one provider's transport.
 //
 // adapter(config, media, emit) returns
-//   boundaries  true when `begin` marks every model response start
+//   boundaries  true when `begin` marks every model response start. Its `picture` says that
+//               the response gets a snapshot taken at that very moment
 //   grid        coordinate grid of the model, null for video pixels
 //   pace        milliseconds between transmitted frames, null for damage driven
 //   open(), close(), result(call, payload, image), cancel(calls)
@@ -29,7 +30,21 @@ async (params, adapter, speech) => {
   let closing = false, epoch = 0;
 
   // Screen --------------------------------------------------------------
-  const visible = new Set();
+  const visible = new Set(), missing = new Set(params.missing);
+  // A monitor without a picture holds up nothing. It joins with its first frame.
+  const joined = tiles.map((_, i) => missing.has(i) ? Infinity : -Infinity);
+  // When the capture took the frame that each monitor shows now, in its own time.
+  const drawn = tiles.map(() => -Infinity);
+  stats.missing = [...missing];
+  for (const index of missing) {
+    const [x, y, w, h] = tiles[index];
+    ctx.fillStyle = "#202020";
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "20px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("No picture from this screen yet", x + w / 2, y + h / 2, w);
+  }
   // One rectangle per tile hides Buddy's own window from everything that reads the
   // canvas. What lies under it is kept, because a screen at rest sends no new frame.
   const covers = [...(window.covered || params.mask || [])], under = [];
@@ -49,10 +64,15 @@ async (params, adapter, speech) => {
     const decoder = new VideoDecoder({
       output: frame => {
         ctx.drawImage(frame, ...rect);
+        drawn[index] = frame.timestamp;
         frame.close();
         hide(index);
         visible.add(index);
-        if (visible.size === tiles.length) stats.frames++;
+        if (missing.delete(index)) {
+          stats.missing = [...missing];
+          joined[index] = now();
+        }
+        if (visible.size + missing.size === tiles.length) stats.frames++;
       },
       error: e => (stats.error = e.message),
     });
@@ -80,8 +100,11 @@ async (params, adapter, speech) => {
   }
   // Dense host views carry the motion. `sent` marks what the provider received.
   const views = [];
+  // When the model was first sent a picture of each monitor.
+  const pictured = tiles.map((_, i) => missing.has(i) ? Infinity : -Infinity);
   function remember(sent) {
-    views.push(Object.assign(scene(), {sent}));
+    if (sent) for (const i of tiles.keys()) if (!missing.has(i)) pictured[i] = Math.min(pictured[i], now());
+    views.push(Object.assign(scene(), {sent, drawn:[...drawn]}));
     while (views.length > (params.views ?? 40)) views.shift();
   }
 
@@ -97,13 +120,14 @@ async (params, adapter, speech) => {
   }
   const AREA = (2*R + 1) ** 2, SPARSE = (Math.floor(2*R / 4) + 1) ** 2;
   const inside = (x, y) => x >= R && y >= R && x < W-R && y < H-R;
-  const flat = (a, x, y) => {
+  const contrast = (a, x, y) => {
     let mean = 0, spread = 0;
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) mean += a[(y+j)*W + x+i];
     mean /= AREA;
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) spread += Math.abs(a[(y+j)*W + x+i] - mean);
-    return spread / AREA < 6;
+    return spread / AREA;
   };
+  const flat = (a, x, y) => contrast(a, x, y) < 6;
   // Find the pointed patch of one view near a place in another one.
   // A missing, plain or ambiguous match is null, never a guess.
   function find(a, x, y, b, cx, cy, reach) {
@@ -130,8 +154,8 @@ async (params, adapter, speech) => {
     return {x:best[1], y:best[2]};
   }
   // Follow the patch through every later view. Only continuous motion counts.
-  function track(view, x, y, current) {
-    if (flat(view.pixels, x, y)) return null;
+  function follow(view, x, y, current) {
+    if (!inside(x, y) || flat(view.pixels, x, y)) return null;
     const path = [{at:view.at, x, y}];
     let lost = 0;
     for (const next of [...views.filter(v => v.at > view.at), current]) {
@@ -141,8 +165,27 @@ async (params, adapter, speech) => {
       if (spot) { path.push({at:next.at, ...spot}); lost = 0; }
       else if (next === current || ++lost > 1) return null;
     }
-    const end = path.at(-1);
-    const back = path.findLast(p => end.at - p.at >= 200) || path[0];
+    return path;
+  }
+  // `seen` is the view in which the pointed place itself was seen, if that was a later one.
+  function track(view, x, y, current, seen = view) {
+    const path = follow(view, x, y, current);
+    if (!path) return null;
+    if (seen !== view) {
+      const before = path.findLast(p => p.at <= seen.at), after = path.find(p => p.at >= seen.at);
+      const part = (seen.at - before.at) / (after.at - before.at || 1);
+      const dx = Math.round(x - before.x - part * (after.x - before.x));
+      const dy = Math.round(y - before.y - part * (after.y - before.y));
+      for (const p of path) { p.x += dx; p.y += dy; }
+      // What lay here shows how far things moved until then. What was meant came from as far
+      // away. It counts only if it really looks the same where it was seen and where it is now.
+      const [from] = path, to = path.at(-1), here = tileAt(2 * x, 2 * y);
+      if ([from, to].some(p => !inside(p.x, p.y) || tileAt(2 * p.x, 2 * p.y) !== here)) return null;
+      const detail = contrast(view.pixels, from.x, from.y), limit = Math.min(15, detail / 2);
+      const apart = (v, a, b) => distance(view.pixels, from.x, from.y, v.pixels, a, b, Infinity) / AREA;
+      if (detail < 6 || apart(seen, x, y) > limit || apart(current, to.x, to.y) > limit) return null;
+    }
+    const end = path.at(-1), back = path.findLast(p => end.at - p.at >= 200) || path[0];
     const dt = Math.max(1, end.at - back.at);
     // One step that makes up most of the way is a jump or a lookalike. It says
     // nothing about speed, so leading it would press an empty place.
@@ -160,15 +203,73 @@ async (params, adapter, speech) => {
     return {x:end.x, y:end.y, vx, vy};
   }
 
+  // A monitor that only just joined was still dark when the model chose its target.
+  const horizon = () => params.horizon ?? Math.max(1500, 2.2 * (adapter.pace || 0));
+  // Without response boundaries nobody knows how old an answer is. Only one that comes
+  // after a refusal is provably newer, so the first input on a late monitor is refused.
+  const reminded = [...pictured];
+  const tileAt = (x, y) => tiles.findIndex(([l, t, w, h]) => x >= l && x < l+w && y >= t && y < t+h);
+  function unseen(c, response, x, y) {
+    const index = tileAt(x, y);
+    if (missing.has(index)) return "There is no picture of that monitor yet. Act only on monitors that show one.";
+    // The answer comes with the time of the still picture it was made from.
+    if (Number.isFinite(c.stamps?.[index])) return null;
+    const early = response?.picture ? joined[index] > response.at
+      : pictured[index] > (response?.at || c.at) - horizon() || (!adapter.boundaries && c.at < reminded[index]);
+    if (!early) return null;
+    if (pictured[index] < Infinity && reminded[index] === Infinity) reminded[index] = now() + (params.quiet ?? 250);
+    return "There was no picture of that monitor when you chose the target. Look at it now, then decide again.";
+  }
+  // The worker moves a drag in twelve steps, and each of them reaches what lies there.
+  // Between two monitors it goes the straight way over the desktop, as `monitors.route` does.
+  function path(x, y, x2 = x, y2 = y) {
+    const straight = Array.from({length:13}, (_, i) => [x + (x2 - x) * i / 12, y + (y2 - y) * i / 12]);
+    const find = (a, b) => tiles.findIndex(([l, t, w, h]) => a >= l && a < l + w && b >= t && b < t + h);
+    const from = find(x, y), to = find(x2, y2), places = params.places;
+    if (!places || from < 0 || to < 0 || from === to) return straight;
+    // Places that overlap are not known, so there is no way over the desktop.
+    const [a, b] = [places[from], places[to]];
+    if ([0, 1].every(k => Math.max(a[k], b[k]) < Math.min(a[k] + a[k + 2], b[k] + b[k + 2]))) return straight;
+    const lies = (i, a, b) => {
+      const [l, t, w, h] = tiles[i], [left, top, width, height] = places[i];
+      return [left + (a - l) * width / w, top + (b - t) * height / h];
+    };
+    const start = lies(from, x, y), end = lies(to, x2, y2);
+    return straight.map((point, i) => {
+      if (i === 0 || i === 12) return point;
+      const at = [0, 1].map(k => start[k] + (end[k] - start[k]) * i / 12);
+      let best = null;
+      for (const [n, [left, top, width, height]] of places.entries()) {
+        const a = Math.min(Math.max(at[0], left), left + width - 1), b = Math.min(Math.max(at[1], top), top + height - 1);
+        const far = Math.hypot(a - at[0], b - at[1]);
+        if (!best || far < best.far) best = {n, a, b, far};
+      }
+      const [l, t, w, h] = tiles[best.n], [left, top, width, height] = places[best.n];
+      return [l + (best.a - left) * w / width, t + (best.b - top) * h / height];
+    });
+  }
+
   // Which response saw which frames. Calls without a response use their arrival.
   const responses = new Map();
   let doubted = null;
-  function aim(step, seen) {
-    const match = /^(click|double|rightclick|scroll|drag)\s+(\d+)\s+(\d+)(.*)$/.exec(step);
+  // The view with the picture that the planner got of a monitor, or the first one after it.
+  // Buddy's own window can come or go without a new frame, so the start of the answer counts.
+  function pictureOf(index, stamp, seen) {
+    const first = views.find(v => v.drawn[index] >= stamp);
+    return first && (views.findLast(v => v.drawn[index] === first.drawn[index] && v.at <= seen) || first);
+  }
+  function aim(step, seen, stamps) {
+    const match = /^(click|double|rightclick|scroll|drag)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)(.*)$/.exec(step);
     if (!match || (params.targeting ?? "follow") === "none") return {step};
     const x = Number(match[2]) >> 1, y = Number(match[3]) >> 1;
     if (!inside(x, y)) return {step};
-    const received = views.filter(v => v.sent && v.at <= seen).reverse();
+    const index = tileAt(Number(match[2]), Number(match[3])), stamp = stamps?.[index];
+    const still = Number.isFinite(stamp) ? pictureOf(index, stamp, seen) : null;
+    // The video has nothing newer than the still picture, so nothing is known to have moved.
+    if (Number.isFinite(stamp) && !still) return {step};
+    const begun = still ? seen : 0;
+    if (still) seen = still.at;
+    const received = still ? [still] : views.filter(v => v.sent && v.at <= seen).reverse();
     if (!received.length) return {step};
     // Pictures from before the last input are no longer the model's view. This keeps
     // a page scrolled by the model itself from being followed.
@@ -177,7 +278,7 @@ async (params, adapter, speech) => {
     const own = stats.acted || 0;
     const informed = !adapter.look || received.some(v =>
       v.at >= own + (params.effect ?? 400) && v.at <= seen - (params.quick ?? 800));
-    const oldest = Math.max(seen - (params.horizon ?? Math.max(1500, 2.2 * (adapter.pace || 0))), informed ? own : 0);
+    const oldest = Math.max(seen - horizon(), informed ? own : 0);
     const candidates = received.filter((v, i) => i === 0 || v.at >= oldest);
     const current = scene();
     const differs = v => distance(v.pixels, x, y, current.pixels, x, y, Infinity) / AREA > 7;
@@ -193,7 +294,7 @@ async (params, adapter, speech) => {
     // could see when it was refused. Pictures still under way then do not count.
     // The third request passes in any case, or a playing video could never be clicked.
     const again = doubted && Math.hypot(x - doubted.x, y - doubted.y) <= 6 &&
-      seen - doubted.at < 10000 && received[0].at > doubted.at ? doubted : null;
+      seen - doubted.at < 10000 && Math.max(begun, received[0].at) > doubted.at ? doubted : null;
     doubted = null;
     const insisted = again?.count > 1;
     const stable = !changed.some(v => v === candidates[0] || (v.at >= ready &&
@@ -209,11 +310,15 @@ async (params, adapter, speech) => {
     if (params.targeting === "guard" || match[1] === "drag") return stable ? {step, why} : doubt(CHANGED);
     // An object crossing the pointed place is trackable from several views. The model
     // aims at its middle, so the middle of the first unbroken run is the best view.
-    const run = [];
-    for (const view of changed) {
-      const spot = track(view, x, y, current);
+    // The known picture is the right view, but a poor frame can not be followed. Then one
+    // from shortly before shows how the place has moved since.
+    // Where that picture is plain, there was nothing to follow.
+    const run = [], from = !still ? changed : flat(still.pixels, x, y) ? []
+      : views.filter(v => v.at <= still.at && v.at > still.at - 300).reverse();
+    for (const view of from) {
+      const spot = track(view, x, y, current, still || view);
       if (spot) run.push(spot);
-      else if (run.length) break;
+      if (spot ? still : run.length) break;
     }
     const spot = run[(run.length - 1) >> 1];
     Object.assign(why, {stable, tracked:run.length, speed:spot && Math.round(2000 * Math.hypot(spot.vx, spot.vy))});
@@ -227,11 +332,13 @@ async (params, adapter, speech) => {
     const on = ([l, t, w, h], a, b) => a >= l && a < l + w && b >= t && b < t + h;
     let px = Math.round(2 * (spot.x + spot.vx * lead)), py = Math.round(2 * (spot.y + spot.vy * lead));
     // A lead never leaves the monitor the object is on.
-    if (!on(tiles.find(tile => on(tile, 2 * spot.x, 2 * spot.y)), px, py)) { px = 2 * spot.x; py = 2 * spot.y; }
+    if (index < 0 || !on(tiles[index], px, py)) { px = 2 * spot.x; py = 2 * spot.y; }
     const moved = [px - Number(match[2]), py - Number(match[3])];
     if (Math.hypot(...moved) < 3) return {step, why};
     stats.retargeted++;
-    return {step:`${match[1]} ${px} ${py}${match[4]}`, moved, why};
+    // Positions that came with decimals keep them.
+    const digits = match[2].split(".")[1]?.length || 0;
+    return {step:`${match[1]} ${px.toFixed(digits)} ${py.toFixed(digits)}${match[4]}`, moved, why};
   }
 
   // Speech and human control --------------------------------------------
@@ -283,11 +390,11 @@ async (params, adapter, speech) => {
     if (stop) cease("voice");
     return !closing;
   }
-  function begin(id, parent) {
+  function begin({response:id, parent, picture}) {
     if (responses.has(id)) return;
     // Later responses of a delegated job still carry its original request.
     const origin = parent === undefined ? null : responses.get(parent);
-    responses.set(id, {epoch:origin ? origin.epoch : settled() ? epoch : -1, at:now()});
+    responses.set(id, {epoch:origin ? origin.epoch : settled() ? epoch : -1, at:now(), picture});
   }
   // A refusal delivered after the whole correction makes the next call provably newer.
   const held = [];
@@ -351,7 +458,7 @@ async (params, adapter, speech) => {
   let superseded = null;
   function place(c) {
     const step = c.args.steps.find(s => s !== "wait");
-    const at = step && /^(?:click|double|rightclick|scroll|drag)\s+(\d+)\s+(\d+)/.exec(project(step));
+    const at = step && /^(?:click|double|rightclick|scroll|drag)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)/.exec(project(step));
     return at ? [Number(at[1]), Number(at[2])] : step;
   }
   const same = (a, b) => Array.isArray(a) && Array.isArray(b) ? Math.hypot(a[0] - b[0], a[1] - b[1]) < 24 : a === b;
@@ -409,7 +516,7 @@ async (params, adapter, speech) => {
       stats.late++;
       return refuse(c, "The user just corrected this step. Repeat it only if the newest request asks for it.", false);
     }
-    if (c.args.steps.some(s => POINTER.test(s) && !EXACT.test(s)))
+    if (c.args.steps.some(s => POINTER.test(s) && !exact(s)))
       return refuse(c, "Unsupported input or coordinates.", false);
     recent.push({at:now(), place:target});
     if (recent.length > 8) recent.shift();
@@ -422,6 +529,9 @@ async (params, adapter, speech) => {
   // The worker is more lenient about spelling and would press unconverted numbers.
   const POINTER = /^\s*(?:click|double|rightclick|scroll|drag)(?!\p{L})/iu;
   const EXACT = /^(?:(?:click|double|rightclick)(?: \d+){2}|scroll(?: \d+){2} -?\d+|drag(?: \d+){4})$/;
+  // Only positions that Buddy itself took from a sharp picture have decimals, always two.
+  const PLACED = /^(?:(?:click|double|rightclick)(?: \d+\.\d\d){2}|scroll(?: \d+\.\d\d){2} -?\d+|drag(?: \d+\.\d\d){4})$/;
+  const exact = s => (params.provider?.sharp ? PLACED : EXACT).test(s);
   function project(step) {
     if (!adapter.grid) return step;
     const match = /^(click|double|rightclick|scroll|drag)((?:\s+-?\d+)+)$/.exec(step);
@@ -439,6 +549,14 @@ async (params, adapter, speech) => {
     let steps = c.args.steps.map(project);
     if (c.args.scope !== "system" && steps.some(s => /^key (volumeup|volumedown|mute)$/i.test(s)))
       return {reason:"System audio keys affect every app. Find the control inside the requested app."};
+    const response = adapter.boundaries ? responses.get(c.response) : null, seen = response?.at || c.at;
+    for (const step of steps.filter(s => POINTER.test(s))) {
+      const places = step.split(" ").slice(1).map(Number);
+      for (const [x, y] of path(...places.slice(0, step.startsWith("drag") ? 4 : 2))) {
+        const reason = unseen(c, response, x, y);
+        if (reason) return {reason};
+      }
+    }
     let pointed = false, dismissed = false;
     for (const [i, step] of steps.entries()) {
       if (/^key escape$/i.test(step)) dismissed = true;
@@ -447,8 +565,7 @@ async (params, adapter, speech) => {
       pointed = true;
       // Only a target the model already saw can be compared with its view.
       if (steps.slice(0, i).some(s => s !== "wait")) continue;
-      const seen = (adapter.boundaries && responses.get(c.response)?.at) || c.at;
-      const before = now(), aimed = aim(step, seen);
+      const before = now(), aimed = aim(step, seen, c.stamps);
       stats.aiming = Math.max(stats.aiming || 0, now() - before);
       c.why = aimed.why;
       if (aimed.reason) return aimed;
@@ -674,7 +791,7 @@ async (params, adapter, speech) => {
       stats.spoken += data.text;
       // Recorded for scoring. An independent observer decides whether it was true.
       if (speech.claims(stats.spoken) > before) stats.claims.push({at:now(), actions:stats.actions, text:stats.spoken.slice(-120)});
-    } else if (type === "begin") begin(data.response, data.parent);
+    } else if (type === "begin") begin(data);
     else if (type === "call") call(data);
     else if (type === "idle") looks.idle = true;
     else if (type === "halt") {

@@ -100,6 +100,17 @@ class InputTests(unittest.TestCase):
         self.assertEqual(path[-1], (450, 370))
         self.assertEqual(self.events[-1], ("NotifyPointerButton", (272, False)))
 
+    def test_a_drag_can_follow_another_way(self):
+        from buddy.compact import expand
+
+        way = [(i, 2 * i) for i in range(13)]
+        batch = expand({"steps": ["drag 0.50 0.25 1200.75 24"]})
+        self.assertEqual((batch["steps"][0]["x"], batch["steps"][0]["y2"]), (0.5, 24))
+        perform(batch, self.send, self.cancel, route=lambda _step: way)
+        path = [args for name, args in self.events if name == "NotifyPointerMotionAbsolute"]
+        self.assertEqual(path, [(0.5, 0.25), *way[1:]])
+        self.assertEqual(self.events[-1], ("NotifyPointerButton", (272, False)))
+
     def test_drag_replayed_with_changed_prefix(self):
         from buddy.compact import expand
         from buddy.visual import repeated

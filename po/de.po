@@ -511,6 +511,18 @@ msgstr "Codex ist nicht angemeldet. Führ „codex login“ in einem Terminal au
 msgid "Intelligence"
 msgstr "Intelligenz"
 
+msgid "Picture of the screens"
+msgstr "Bild der Bildschirme"
+
+msgid "One sharp picture per screen"
+msgstr "Ein scharfes Bild je Bildschirm"
+
+msgid "One small picture of all screens"
+msgstr "Ein kleines Bild aller Bildschirme"
+
+msgid "Sharp pictures need the ChatGPT plan"
+msgstr "Scharfe Bilder brauchen das ChatGPT-Abo"
+
 msgid "Second listen"
 msgstr "Zweites Hinhören"
 
@@ -723,3 +735,39 @@ msgstr "Ganze Tastatur benutzen"
 
 msgid "All keys and combinations, such as Print or Ctrl+C. Off: only a short list"
 msgstr "Alle Tasten und Kombinationen, etwa Druck oder Strg+C. Aus: nur eine kurze Liste"
+
+msgid "left screen"
+msgstr "linker Bildschirm"
+
+msgid "middle screen"
+msgstr "mittlerer Bildschirm"
+
+msgid "right screen"
+msgstr "rechter Bildschirm"
+
+msgid "top screen"
+msgstr "oberer Bildschirm"
+
+msgid "bottom screen"
+msgstr "unterer Bildschirm"
+
+msgid "top left screen"
+msgstr "Bildschirm oben links"
+
+msgid "top right screen"
+msgstr "Bildschirm oben rechts"
+
+msgid "bottom left screen"
+msgstr "Bildschirm unten links"
+
+msgid "bottom right screen"
+msgstr "Bildschirm unten rechts"
+
+msgid "screen {number}"
+msgstr "Bildschirm {number}"
+
+msgid "No picture yet: {screens}. Buddy sees nothing there and does nothing there. It joins by itself as soon as a picture arrives."
+msgstr "Noch kein Bild: {screens}. Buddy sieht dort nichts und macht dort nichts. Sobald ein Bild ankommt, geht es dort von selbst weiter."
+
+msgid "One screen has no picture yet. Buddy only acts where it can see."
+msgstr "Ein Bildschirm hat noch kein Bild. Buddy handelt nur dort, wo er etwas sieht."
