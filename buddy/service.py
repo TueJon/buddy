@@ -89,7 +89,6 @@ class Feed:
     def __init__(self, write, recorder=None, channels=()):
         self.write, self.recorder, self.channels = write, recorder, tuple(channels)
         self.page = None
-        self.effect = "local"
         self.hands_until = 0.0
         self.aims = {}
 
@@ -134,8 +133,6 @@ class Feed:
             self.write("stage", stage="connect", screens=len(data.get("tiles") or [1]))
         elif kind == "request":
             self.aims = {data.get("call"): (data.get("args") or {}).get("aim") or ""}
-        elif kind == "plan":
-            self.effect = data.get("effect") or "local"
         elif kind == "dispatch":
             steps = [s for s in data["steps"] if s["kind"] != "wait"]
             if steps:
@@ -167,9 +164,8 @@ class Feed:
         """
         return time.monotonic() < self.hands_until
 
-    def tell(self, text):
-        """An answer or a question of the silent route."""
-        lock = self.effect if self.effect != "local" else None
+    def tell(self, text, lock=None):
+        """An answer or a question of the silent route. A lock names what waits for a yes."""
         self.write("say", text=text, ask=bool(lock) or text.strip().endswith("?"), lock=lock)
 
 

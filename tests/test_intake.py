@@ -8,6 +8,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from buddy.intake import operate
@@ -324,6 +325,40 @@ class EagerRoute(unittest.TestCase):
         self.assertEqual(image["type"], "input_image")
         self.assertEqual(body["service_tier"], "priority")
         self.assertIn("1440x810", body["instructions"])
+
+    def test_the_second_look_gets_the_spot_but_not_the_reason(self):
+        answer = {"text": "Senden", "readable": True, "kind": "button"}
+        answer |= {"effect": "reaches_people", "dialog": False}
+        request = {"presses": False, "typed": "", "ring": True, "image": "data:,x"}
+        asked = []
+        route = Eager(planner="codex")
+        route.configuration(810)
+        route.codex = SimpleNamespace(ask=lambda *a: asked.append(a) or answer)
+        self.assertEqual(route.look(request), answer)
+        role, content, schema = asked[0]
+        self.assertNotEqual(role, route.hands())
+        self.assertEqual([c["type"] for c in content], ["text", "image"])
+        self.assertEqual(sorted(schema["required"]), sorted(schema["properties"]))
+        route = Eager(planner="api")
+        reply = {"output": [{"content": [{"type": "output_text", "text": json.dumps(answer)}]}]}
+        with patch.object(route, "ask", side_effect=lambda body: asked.append(body) or reply):
+            seen = route.look({**request, "presses": True, "typed": "see you", "ring": False})
+        self.assertEqual(seen["text"], "Senden")
+        self.assertIn("see you", asked[1]["input"][0]["content"][0]["text"])
+        self.assertIn("no ring", asked[1]["input"][0]["content"][0]["text"])
+
+    def test_the_planner_names_the_control_before_the_steps(self):
+        route = Eager()
+        route.configuration(810)
+        body = route.request({"story": [], "speaking": False, "image": None})
+        schema = body["text"]["format"]["schema"]
+        order = list(schema["properties"])
+        self.assertLess(order.index("on"), order.index("steps"))
+        self.assertIn("on", schema["required"])
+        locks = set(schema["properties"]["effect"]["enum"]) - {"local"}
+        rules = (Path(sys.modules[Eager.__module__].__file__).parent / "eager.js").read_text()
+        for lock in locks:
+            self.assertIn(f"    {lock}:", rules)
 
     def test_debug_accepts_the_configuration_of_every_service(self):
         from tempfile import TemporaryDirectory
