@@ -20,6 +20,10 @@ Say or type a request on the phone, Buddy works the phone. Not ready for everybo
 2. Write `~/.config/buddy/android.json` (mode 600), see the top of `buddy/android_server.py`, and start `python -m buddy.android_server`.
 3. In the app tap Verbindung and enter address and token.
 
+## Models
+
+The same as in the desktop app, and only named there (`buddy/providers/__init__.py`). The phone uses its planner and, for a finished recording, its check of an utterance. A test fails when phone code names a model. Speech recognition needs the OpenAI key of the desktop app.
+
 ## Speed
 
 - Pages of the settings app open directly (`PAGES`), only those the phone has.
@@ -28,8 +32,8 @@ Say or type a request on the phone, Buddy works the phone. Not ready for everybo
 - An answer that takes more than 4 seconds is asked for a second time, the first one that comes counts.
 - Taps go through the open screen reader.
 
-`python -m tests.android_speed SERIAL OUT.jsonl` shows where the time goes, with harmless tasks on a real phone.
+`python -m tests.android_speed` speaks harmless requests to a real phone and shows where the time goes.
 
 ## Tests
 
-`python -m unittest tests.test_android tests.test_android_server` needs no device. `tests/android_life.py` speaks everyday requests with synthetic voices and lets them run on emulators with invented contacts, `learn` improves `buddy/android_guide.txt` and keeps a change only if training and held-out tasks both stay as good. `tests/hear.py` compares what recognizers hear.
+`python -m unittest tests.test_android tests.test_android_server` needs no device. `tests/android_life.py` speaks everyday requests with synthetic voices and lets them run on emulators with invented contacts, `learn` improves `buddy/android_guide.txt` and keeps a change only if training and held-out tasks both stay as good. `tests/hear.py` shows what the recognizer hears in them.

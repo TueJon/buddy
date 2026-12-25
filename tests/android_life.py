@@ -21,10 +21,11 @@ from pathlib import Path
 
 from buddy.android import GUIDE, Device, run, yes
 from buddy.codex import Codex
+from buddy.providers import PLANNING, TIER
 
 CACHE = Path.home() / ".cache/buddy-android"
 HEARD = CACHE / "heard.json"
-ASTRA = CACHE / "heard-astra.json"
+CHECKED = CACHE / "heard-check.json"  # Written by tests/hear.py.
 APPS = {
     "settings": "com.android.settings",
     "messages": "com.google.android.apps.messaging",
@@ -206,8 +207,10 @@ HELD = {
 SETS = {"train": TRAIN, "held": HELD, "all": {**TRAIN, **HELD}}
 
 
-def speech():
-    """Every request and answer in two voices, one clean and one over noise. tests/hear.py listens."""
+def voices():
+    """Two synthetic voices, the second over noise. Returns their names and record(number, text, path)."""
+    import wave
+
     import numpy
     import onnxruntime
     from piper import PiperVoice
@@ -228,28 +231,36 @@ def speech():
     PiperVoice.phonemize = lambda self, text: [
         list(unicodedata.normalize("NFC", "".join(signs))) for signs in plain(self, text)
     ]
-    voices = {p.stem: PiperVoice.load(str(p)) for p in sorted((CACHE / "voices").glob("*.onnx"))}
-    noise, out = numpy.random.default_rng(1), {}
+    models = {p.stem: PiperVoice.load(str(p)) for p in sorted((CACHE / "voices").glob("*.onnx"))}
+    names, noise = list(models), numpy.random.default_rng(1)
+
+    def record(number, text, path):
+        sound = speak(models[names[number]], text)
+        if number:  # About 12 dB below the voice.
+            level = float(numpy.sqrt(numpy.mean(sound**2)))
+            sound = sound + noise.normal(0, level * 0.25, len(sound)).astype(numpy.float32)
+        with wave.open(str(path), "wb") as f:
+            f.setparams((1, 2, 16000, 0, "NONE", ""))
+            f.writeframes((numpy.clip(sound, -1, 1) * 32767).astype("<i2").tobytes())
+
+    return names, record
+
+
+def speech():
+    """Every request and answer in two voices, one clean and one over noise. tests/hear.py listens."""
+    (names, record), out = voices(), {}
     for name, (request, answer, *_) in SETS["all"].items():
-        for number, (voice, model) in enumerate(voices.items()):
+        for number, voice in enumerate(names):
             for kind, text in (("request", request), ("answer", answer)):
-                if not text:
-                    continue
-                sound = speak(model, text)
-                if number:  # The second voice speaks over noise, about 12 dB below it.
-                    level = float(numpy.sqrt(numpy.mean(sound**2)))
-                    sound = sound + noise.normal(0, level * 0.25, len(sound)).astype(numpy.float32)
-                import wave
-                with wave.open(str(CACHE / f"speech/{name}-{kind}-{number}.wav"), "wb") as f:
-                    f.setparams((1, 2, 16000, 0, "NONE", ""))
-                    f.writeframes((numpy.clip(sound, -1, 1) * 32767).astype("<i2").tobytes())
-                out.setdefault(name, []).append({"kind": kind, "voice": voice, "noise": bool(number), "said": text, "heard": text})
+                if text:
+                    record(number, text, CACHE / f"speech/{name}-{kind}-{number}.wav")
+                    out.setdefault(name, []).append({"kind": kind, "voice": voice, "noise": bool(number), "said": text, "heard": text})
     HEARD.write_text(json.dumps(out, ensure_ascii=False, indent=1))
 
 
 def trial(phone, codex, name, voice, guide):
     request, answer, prepare, check = SETS["all"][name]
-    heard = {row["kind"]: row["heard"] for row in json.loads(ASTRA.read_text())[name] if row["noise"] == bool(voice)}
+    heard = {row["kind"]: row["heard"] for row in json.loads(CHECKED.read_text())[name] if row["noise"] == bool(voice)}
     for attempt in range(3):
         try:
             phone.reset()
@@ -345,7 +356,7 @@ def learn(serials, out, tries, name):
         for number in range(1, tries + 1):
             text = f"Guide:\n{guide or '(empty)'}\n\nProtocols:\n" + "\n\n".join(map(protocol, rows))
             text += "".join(f"\n\nThis guide did not help:\n{old}" for old in failed)
-            lesson = pairs[0][1].ask(("gpt-6.2-sol", "priority", TEACHER), [{"type": "text", "text": text}], LESSON)
+            lesson = pairs[0][1].ask((PLANNING, TIER, TEACHER), [{"type": "text", "text": text}], LESSON)
             print(f"try {number}: {lesson['why']}\n{lesson['guide']}", flush=True)
             fresh = trials(TRAIN, 0, lesson["guide"], f"{name}-train{number}")
             now = score(fresh)

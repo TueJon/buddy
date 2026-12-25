@@ -1,12 +1,14 @@
-"""Compare what different recognizers hear in the synthetic requests. python -m tests.hear whisper MODEL | astra"""
+"""What the recognizer of the app hears in the synthetic requests. python -m tests.hear"""
 
 import json
+import os
 import re
-import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from buddy.android import ears, listen
+from buddy.ui.secrets import from_file
 from tests.android_life import CACHE, HEARD
 
 
@@ -28,36 +30,15 @@ def errors(said, heard):
 
 
 def main():
-    if sys.argv[1] == "whisper":
-        from faster_whisper import WhisperModel
-        model = WhisperModel(sys.argv[2], device="cpu", compute_type="int8", cpu_threads=3)
+    if key := from_file():
+        os.environ["OPENAI_API_KEY"] = key
+    service = ears()
 
-        def hear(path):
-            return " ".join(p.text.strip() for p in model.transcribe(str(path), language="de", beam_size=1)[0])
-        workers = 1
-    else:
-        from buddy.android import listen
-        from buddy.codex import Codex
-        codex = Codex()
-        codex.open()
-
-        def hear(path):
-            return listen(codex, path)
-        workers = 3
-
-    def one(item):
-        clock = time.monotonic()
-        try:
-            text = heard(item[0])
-        except Exception as error:
-            text = f"ERROR {error}"
-        with lock:
-            notes[item[0].stem] = text
-            store.write_text(json.dumps(notes, ensure_ascii=False, indent=1))
-        return text, time.monotonic() - clock
+    def hear(path):
+        return listen(service, path)
 
     # Kept while it runs, so that a second call only asks for what is missing.
-    store = CACHE / f"notes-{sys.argv[-1]}.json"
+    store = CACHE / "notes-check.json"
     notes = json.loads(store.read_text()) if store.exists() else {}
     items, lock = list(files()), threading.Lock()
 
@@ -76,7 +57,7 @@ def main():
             store.write_text(json.dumps(notes, ensure_ascii=False, indent=1))
         return text, time.monotonic() - clock
 
-    with ThreadPoolExecutor(workers) as pool:
+    with ThreadPoolExecutor(3) as pool:
         out = list(pool.map(one, items))
     total = {}
     for (path, row), (text, took) in zip(items, out):
@@ -90,12 +71,10 @@ def main():
         row["heard"] = text
     for noise, (wrong, words, took) in total.items():
         print("noise" if noise else "clean", f"{wrong}/{words} words wrong, median {sorted(took)[len(took) // 2]:.2f} s, max {max(took):.2f} s")
-    if sys.argv[1] == "astra":
-        codex.close()
     result = {}
     for path, row in items:
         result.setdefault(path.stem.rsplit("-", 2)[0], []).append(row)
-    (CACHE / f"heard-{sys.argv[-1].replace('/', '_')}.json").write_text(json.dumps(result, ensure_ascii=False, indent=1))
+    (CACHE / "heard-check.json").write_text(json.dumps(result, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":

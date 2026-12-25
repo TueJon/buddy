@@ -19,8 +19,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .android import EAR, HEARD, Device, Stop, listen, run, warm, yes
+from .android import Device, Stop, ears, listen, run, warm, yes
 from .codex import Codex
+from .ui.secrets import from_file
 
 CONFIG = Path.home() / ".config/buddy/android.json"
 LIMIT = 4_000_000  # Two minutes of 16 kHz speech.
@@ -34,8 +35,8 @@ class Busy(Exception):
 class Work:
     """One request at a time, and what the app shows about it."""
 
-    def __init__(self, devices, codex, device=Device, hear=listen, work=run, ready=warm):
-        self.devices, self.codex = devices, codex
+    def __init__(self, devices, codex, device=Device, hear=listen, work=run, ready=warm, service=None):
+        self.devices, self.codex, self.service = devices, codex, service
         self.device, self.hear, self.work, self.ready = device, hear, work, ready
         self.lock = threading.Lock()
         self.hands = threading.Lock()  # Android allows one screen reader at a time.
@@ -59,7 +60,7 @@ class Work:
         with tempfile.NamedTemporaryFile(suffix=".wav") as file:
             file.write(wav)
             file.flush()
-            return self.hear(self.codex, file.name)
+            return self.hear(self.service, file.name)
 
     def turn(self, *request):
         with self.hands:  # The one before may still be letting go of the phone.
@@ -91,7 +92,6 @@ class Work:
 
     def prepare(self):
         """Before the first request: learn the phones and have the conversations ready."""
-        self.codex.warm(EAR, HEARD)
         for entry in self.devices.values():
             try:
                 phone = self.device(entry["serial"], entry["apps"])
@@ -198,9 +198,13 @@ def main():
     if len(config["token"]) < 32 or config["bind"] in ("", "0.0.0.0", "::"):
         sys.exit("Needs a long token and one private address")
     os.umask(0o077)
+    if value := from_file():  # The same key as the desktop app.
+        os.environ["OPENAI_API_KEY"] = value
+    if not os.environ.get("OPENAI_API_KEY"):
+        sys.exit("Needs the OpenAI key of the desktop app to recognize speech")
     codex = Codex()
     codex.open()
-    work = Work(config["devices"], codex)
+    work = Work(config["devices"], codex, service=ears())
     server = ThreadingHTTPServer((config["bind"], config["port"]), handler(work, config["token"]))
     work.prepare()
     print("ready", flush=True)

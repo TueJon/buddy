@@ -1,7 +1,8 @@
 """Planner and listener calls through the Codex plan of the signed-in user.
 
-One ``codex app-server`` stays open for the session. A thread answers its first turn
-slowly and later ones from its cache, so warm threads are kept and replaced in time.
+A thread answers its first turn slowly and later ones from its cache, so warm threads are
+kept and replaced in time. ``codex app-server`` holds about four connections per thread until
+it ends. A new server therefore takes over now and then, and the old one ends with its last thread.
 """
 
 import base64
@@ -28,19 +29,22 @@ OFF = (
 ).split()
 # Each turn stays in its thread. After this many a fresh one is cheaper and clearer.
 TURNS = 10
+# So many threads start on one server.
+THREADS = 8
 
 
-class Codex:
-    def __init__(self):
+def silence(reason):
+    return TimeoutError("Codex does not answer" + (f": {reason}" if reason else ""))
+
+
+class Server:
+    """One ``codex app-server`` process."""
+
+    def __init__(self, folder):
         self.lock = threading.Lock()
-        self.process = None
-        self.serial = 0
+        self.serial = self.begun = self.alive = 0
         self.waiting = {}
         self.turns = {}
-        self.idle = defaultdict(list)
-        self.folder = tempfile.TemporaryDirectory(prefix="buddy-")
-
-    def open(self):
         command = ["codex", "app-server"]
         for setting in (
             "mcp_servers={}",
@@ -55,7 +59,7 @@ class Codex:
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             text=True,
-            cwd=self.folder.name,
+            cwd=folder,
             start_new_session=True,
             env={k: v for k, v in os.environ.items() if k not in KEYS},
         )
@@ -87,8 +91,13 @@ class Codex:
                 turn["text"] = data["item"]["text"]
             elif kind == "thread/tokenUsage/updated":
                 turn["usage"] = data["tokenUsage"]["last"]
-            elif kind == "error" and not data.get("willRetry"):
-                turn["error"] = str(data.get("error", {}).get("message"))[:200]
+            elif kind == "error":
+                error = data.get("error") or {}
+                if data.get("willRetry"):
+                    # Codex tries again by itself. If that takes too long, this is the reason.
+                    turn["reason"] = str(error.get("additionalDetails") or error.get("message"))[:90]
+                else:
+                    turn["error"] = str(error.get("message"))[:200]
             elif kind == "turn/completed":
                 turn["ready"].set()
         for box in [*self.waiting.values(), *self.turns.values()]:
@@ -102,14 +111,71 @@ class Codex:
         box = self.waiting[number] = {"ready": threading.Event()}
         self.write({"id": number, "method": method, "params": params})
         if not box["ready"].wait(12) or "reply" not in box:
-            raise TimeoutError("Codex does not answer")
+            raise silence(box.get("error"))
         if "error" in box["reply"]:
             raise RuntimeError(str(box["reply"]["error"].get("message"))[:200])
         return box["reply"]["result"]
 
+    def close(self):
+        if self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(3)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+
+
+class Codex:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.starting = threading.Lock()
+        self.servers = []
+        self.idle = defaultdict(list)
+        self.folder = tempfile.TemporaryDirectory(prefix="buddy-")
+
+    def open(self):
+        self.servers.append(Server(self.folder.name))
+
+    def place(self):
+        """The server for one more thread."""
+        with self.starting:
+            if self.servers and self.servers[-1].begun >= THREADS:
+                self.open()
+            with self.lock:
+                if not self.servers:
+                    raise RuntimeError("Codex ended")
+                server = self.servers[-1]
+                server.begun += 1
+                server.alive += 1
+        self.sweep()
+        return server
+
+    def retire(self, thread):
+        with self.lock:
+            thread["server"].alive -= 1
+        self.sweep()
+
+    def sweep(self):
+        """End the old servers without a thread."""
+        with self.lock:
+            done = [s for s in self.servers[:-1] if not s.alive]
+            self.servers = [s for s in self.servers if s not in done]
+        for server in done:
+            # The answer that just came in must not wait for this.
+            threading.Thread(target=server.close, daemon=True).start()
+
     def thread(self, role):
         model, tier, instructions = role
-        result = self.call(
+        thread = {"server": self.place(), "used": 0}
+        try:
+            thread["id"] = self.begin(thread["server"], model, tier, instructions)
+        except BaseException:
+            self.retire(thread)
+            raise
+        return thread
+
+    def begin(self, server, model, tier, instructions):
+        result = server.call(
             "thread/start",
             {
                 "model": model,
@@ -122,16 +188,17 @@ class Codex:
                 "developerInstructions": "",
             },
         )
-        return {"id": result["thread"]["id"], "used": 0}
+        return result["thread"]["id"]
 
     def turn(self, thread, content, schema):
-        box = self.turns[thread["id"]] = {
+        server = thread["server"]
+        box = server.turns[thread["id"]] = {
             "ready": threading.Event(),
             "text": "",
             "usage": {},
         }
         try:
-            self.call(
+            server.call(
                 "turn/start",
                 {
                     "threadId": thread["id"],
@@ -141,13 +208,21 @@ class Codex:
                 },
             )
             if not box["ready"].wait(12):
-                raise TimeoutError("Codex does not answer")
+                raise silence(box.get("reason"))
         finally:
-            del self.turns[thread["id"]]
+            del server.turns[thread["id"]]
         if box.get("error") or not box["text"]:
             raise RuntimeError(box.get("error") or "Codex gave no answer")
         thread["used"] += 1
         return box["text"], box["usage"]
+
+    def answer(self, thread, content, schema):
+        """One turn. A thread that failed is not used again."""
+        try:
+            return self.turn(thread, content, schema)
+        except BaseException:
+            self.retire(thread)
+            raise
 
     def warm(self, role, schema, count=1):
         """Prepare threads whose first, slow turn is already behind them."""
@@ -156,7 +231,7 @@ class Codex:
             try:
                 thread = self.thread(role)
                 text = [{"type": "text", "text": "Nothing was said yet."}]
-                self.turn(thread, text, schema)
+                self.answer(thread, text, schema)
                 thread["clean"] = True  # It has not heard a request yet.
                 self.idle[role].append(thread)
             except (OSError, RuntimeError, TimeoutError, ValueError):
@@ -167,16 +242,33 @@ class Codex:
             worker.start()
         return workers
 
+    def take(self, role):
+        """An idle thread. Those of an old server go first, so that it can end."""
+        with self.lock:
+            idle = self.idle[role]
+            old = [t for t in idle if t["server"] is not self.servers[-1]] if self.servers else idle
+            thread = old[0] if old else idle[-1] if idle else None
+            if thread:
+                idle.remove(thread)
+            return thread
+
+    def forget(self, role, number=None):
+        """Drop the idle threads that know a request, or only the one with this number."""
+        with self.lock:
+            idle = self.idle[role]
+            gone = [t for t in idle if (t["id"] == number if number else not t.get("clean"))]
+            self.idle[role] = [t for t in idle if t not in gone]
+        for thread in gone:
+            self.retire(thread)
+
     def ask(self, role, content, schema):
-        try:
-            thread = self.idle[role].pop()
-        except IndexError:
-            thread = self.thread(role)
+        thread = self.take(role) or self.thread(role)
         thread["clean"] = False
-        text, usage = self.turn(thread, content, schema)
+        text, usage = self.answer(thread, content, schema)
         if thread["used"] < TURNS:
             self.idle[role].append(thread)
         else:
+            self.retire(thread)
             self.warm(role, schema)
         return {
             **json.loads(text),
@@ -197,14 +289,12 @@ class Codex:
 
     def used(self):
         """Percent of the plan window that is used up, or None."""
-        limits = self.call("account/rateLimits/read").get("rateLimits") or {}
+        limits = self.servers[-1].call("account/rateLimits/read").get("rateLimits") or {}
         return (limits.get("primary") or {}).get("usedPercent")
 
     def close(self):
-        if self.process and self.process.poll() is None:
-            self.process.terminate()
-            try:
-                self.process.wait(3)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
+        with self.starting, self.lock:
+            servers, self.servers = self.servers, []
+        for server in servers:
+            server.close()
         self.folder.cleanup()

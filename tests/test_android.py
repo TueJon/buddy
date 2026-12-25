@@ -1,8 +1,12 @@
 import time
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
-from buddy.android import Hidden, clock_of, elements, insist, listing, parse, run, unused, yes
+from buddy import android
+from buddy.android import Hidden, clock_of, elements, insist, listing, parse, run, yes
+from buddy.codex import Codex
+from buddy.providers import Eager
 
 XML = """<hierarchy><node class="a.List" clickable="false" text="" bounds="[0,0][100,300]">
 <node class="a.Row" clickable="true" enabled="true" text="" bounds="[0,0][100,100]">
@@ -37,7 +41,7 @@ class Android(unittest.TestCase):
             send = lambda self, name, value: sent.append(value["label"])
 
         class Planner:
-            idle = {}
+            forget = lambda *_: None
 
             def ask(self, *_):
                 steps = plans.pop(0)
@@ -63,7 +67,7 @@ class Android(unittest.TestCase):
                 send = lambda self, name, value: sent.append(value["y"])
 
             class Planner:
-                idle = {}
+                forget = lambda *_: None
 
                 def ask(self, *_):
                     steps = plans.pop(0)
@@ -86,7 +90,7 @@ class Android(unittest.TestCase):
                 state[:] = [after]
 
         class Planner:
-            idle = {}
+            forget = lambda *_: None
 
             def ask(self, *_):
                 asked.append(1)
@@ -114,16 +118,33 @@ class Android(unittest.TestCase):
                 parse(step, [], able, pages)
 
     def test_an_earlier_request_is_forgotten(self):
-        planner = SimpleNamespace(idle={"r": [{"id": 1, "clean": True}, {"id": 2, "clean": False}]})
-        unused(planner, "r")
-        self.assertEqual(planner.idle["r"], [{"id": 1, "clean": True}])
+        codex, server = Codex(), SimpleNamespace(alive=3)
+        codex.servers = [server]
+        new, old, late = ({"id": i, "server": server, "clean": i == 1} for i in (1, 2, 3))
+        codex.idle["r"] = [new, old, late]
+        codex.forget("r", 3)
+        self.assertEqual(codex.idle["r"], [new, old])
+        codex.forget("r")
+        self.assertEqual((codex.idle["r"], server.alive), ([new], 1))
+
+    def test_the_phone_has_no_models_of_its_own(self):
+        """The desktop app decides about models. Naming one here would let the two drift apart."""
+        root = Path(android.__file__).parent.parent
+        files = [*root.glob("buddy/android*"), *root.glob("tests/android_*.py"), root / "tests/hear.py", *root.glob("android/app/src/**/*.java")]
+        self.assertGreater(len(files), 8)
+        for file in files:
+            self.assertNotRegex(file.read_text(), r"(?i)gpt-|gemini-|whisper|astra|terra", file.name)
+        service, desktop = android.ears(), Eager(voice=False, planner="codex")
+        self.assertEqual(android.role(SimpleNamespace(apps={}))[:2], (desktop.backend, desktop.tier))
+        self.assertEqual((service.listener, service.backend), (desktop.listener, desktop.backend))
 
     def test_a_late_or_failed_answer_is_asked_for_again(self):
         for first in ("late", "fails"):
             calls = []
 
             class Planner:
-                idle = {"r": [{"id": "old"}, {"id": "new"}]}
+                gone = []
+                forget = lambda self, role, number: self.gone.append(number)
 
                 def ask(self, *_):
                     calls.append(1)
@@ -138,11 +159,10 @@ class Android(unittest.TestCase):
             self.assertEqual(insist(planner, "r", [], {}, 0.05), {"thread": "new"})
             time.sleep(0.3)
             self.assertEqual(len(calls), 2)
-            if first == "late":
-                self.assertEqual(planner.idle["r"], [{"id": "new"}])
+            self.assertEqual(planner.gone, ["old"] if first == "late" else [])
 
     def test_two_failures_are_reported(self):
-        planner = SimpleNamespace(idle={}, ask=lambda *_: (_ for _ in ()).throw(RuntimeError("quota")))
+        planner = SimpleNamespace(ask=lambda *_: (_ for _ in ()).throw(RuntimeError("quota")))
         with self.assertRaisesRegex(RuntimeError, "quota"):
             insist(planner, "r", [], {}, 0.05)
 
@@ -161,7 +181,7 @@ class Android(unittest.TestCase):
                 raise Hidden("com.bank")
 
         class Planner:
-            idle = {}
+            forget = lambda *_: None
 
             def ask(self, role, content, schema):
                 seen.append(content)
@@ -176,7 +196,7 @@ class Android(unittest.TestCase):
     def test_only_a_clear_yes_counts(self):
         for words in ("Ja", "Ja, schick's ab.", "Passt, senden"):
             self.assertTrue(yes(words), words)
-        for words in ("", "Nein", "Ja, nein, lass das", "Ja warte", "Vielleicht", "Schick"):
+        for words in ("", "Nein", "Ja, nein, lass das", "Ja warte", "Vielleicht", "Schick", "Okay.", "Ok", "Bitte", "Gerne", "Mit senden."):
             self.assertFalse(yes(words), words)
 
     def test_nonsense_is_refused(self):

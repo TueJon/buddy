@@ -191,6 +191,10 @@ def explain(error, name=""):
         code = "refused"
     elif "401" in low or "invalid_api_key" in low or "incorrect api key" in low:
         code = "key"
+    elif "codex" in low and "429" in low:
+        code = "crowded"
+    elif "codex" in low and ("unreachable" in low or "disconnected" in low):
+        code = "network"
     elif "429" in low or "quota" in low or "billing" in low:
         code = "quota"
     elif "codex" in low:
