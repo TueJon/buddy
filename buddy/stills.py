@@ -25,6 +25,7 @@ class Coder:
     """Turns raw pictures of one kind into JPEGs of one size."""
 
     def __init__(self, caps, width, height):
+        self.size = (width, height)
         self.pipe = Gst.parse_launch(
             "appsrc name=in format=time ! videoscale method=lanczos add-borders=false ! videoconvert ! "
             f"video/x-raw,format=I420,width={width},height={height},pixel-aspect-ratio=1/1,colorimetry=1:4:0:0 ! "
@@ -57,7 +58,7 @@ class Screen:
         self.sink, self.tile = sink, tile
         self.version = 0
         self.pixels = self.cover = self.stamp = self.shape = None
-        self.coders, self.coded = {}, {}
+        self.coder, self.coded = None, {}
 
     def look(self, cover):
         """Take in the current picture. The version only counts up when it looks different."""
@@ -96,17 +97,19 @@ class Screen:
 
         def code():
             if size not in self.coded:
-                if size not in self.coders:
-                    self.coders[size] = Coder(self.caps, *size)
-                self.coded[size] = self.coders[size].code(self.pixels, self.meta)
+                if not self.coder or self.coder.size != size:
+                    # One per monitor. A second one for the other size would keep its memory.
+                    self.drop()
+                    self.coder = Coder(self.caps, *size)
+                self.coded[size] = self.coder.code(self.pixels, self.meta)
             return self.coded[size]
 
         return size, code
 
     def drop(self):
-        for coder in self.coders.values():
-            coder.close()
-        self.coders = {}
+        if self.coder:
+            self.coder.close()
+        self.coder = None
 
 
 class Stills:
