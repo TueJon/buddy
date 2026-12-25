@@ -5,7 +5,7 @@
 Only while a session runs:
 
 - **Sound** of the chosen microphone, to OpenAI, for speech recognition. It is sent continuously, also when you are silent. Muting sends silence.
-- **Pictures** of the shared screens, to OpenAI, with each planning request. Everything visible is in them, except the floating window, which is painted over.
+- **Pictures** of the shared screens, to OpenAI, with each planning request. Everything visible is in them, except the floating window, which is painted over. With one sharp picture per screen, small text is readable too, and only screens that changed are sent. The number of the screen your pointer is on goes with them.
 - **Video** of the shared screens, to OpenAI, all the time, if you choose answers with a voice. Text answers are the default and send no video.
 - **The conversation of the session**: your words, what was typed and what Buddy saw.
 

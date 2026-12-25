@@ -113,6 +113,37 @@ class Events(unittest.TestCase):
             for part in ("models/plan1.jpg", "click 1 2", "Heard live", "ZeroDivisionError"):
                 self.assertIn(part, page.read_text())
 
+    def test_debug_mode_keeps_every_monitor_that_was_sent(self):
+        import base64
+        from types import SimpleNamespace
+
+        from buddy import report
+        from buddy.debug import Trace, watch
+
+        def plan(request):
+            for text, numbers in (("Monitor 1: new picture", (0, 1)), ("Monitor 2: unchanged", ())):
+                shown = [{"index": i, "width": 1280, "height": 720, "jpeg": base64.b64encode(b"%d" % i).decode()} for i in numbers]
+                request["keep"](text, shown)
+            return {"steps": [], "seen": ""}
+
+        with tempfile.TemporaryDirectory() as folder:
+            trace = Trace(Path(folder))
+            provider = SimpleNamespace(planner="codex", listener="off", sharp=True, plan=plan, hear=None,
+                                       request=lambda _r: {"model": "m", "instructions": "Rules", "input": [{"content": [{"text": ""}]}]})
+            watch(provider, trace)
+            request = {"id": "plan1"}
+            provider.plan(request)
+            self.assertNotIn("keep", request)
+            trace.event("stop", {})
+            note = json.loads((trace.path / "models/plan1.json").read_text())
+            self.assertEqual(note["sent"], "Monitor 1: new picture\n\nMonitor 2: unchanged")
+            self.assertEqual([p["monitor"] for p in note["pictures"]], [1, 2])
+            self.assertEqual((trace.path / "models" / note["pictures"][1]["file"]).read_bytes(), b"1")
+            page = report.build(trace.path).read_text()
+            for picture in note["pictures"]:
+                self.assertIn(f"models/{picture['file']}", page)
+            self.assertIn("Monitor 2, 1280x720", page)
+
     def test_a_full_disk_ends_the_log_but_not_the_session(self):
         class Full:
             def event(self, *_args):
@@ -212,6 +243,37 @@ class Events(unittest.TestCase):
         self.assertEqual(asyncio.run(run())["reason"], "finished")
         # The text arrives before the input goes on, so the next plan knows it.
         self.assertEqual(calls, ["the other one", [[100, 100, 10, 10]], None])
+
+    def test_the_choice_of_picture_the_pointer_and_the_window_reach_the_planner(self):
+        import asyncio
+        from types import SimpleNamespace
+
+        points, options = [], []
+        sharp = SimpleNamespace(point=points.append, cover=None)
+
+        def provider(**given):
+            options.append(given["picture"])
+            return SimpleNamespace(connect=lambda: None, sharp=sharp if given["picture"] == "sharp" else None)
+
+        async def engine(_worker, _task, *, local, **_more):
+            covers.append(sharp.cover)
+            for command in ({"do": "pointer", "at": [2000, 10]}, {"do": "cover", "box": [5, 5, 20, 20]}):
+                local.trace.commands.put_nowait(command)
+            await asyncio.sleep(0.01)
+            covers.append(sharp.cover)
+            return {}
+
+        async def run(**chosen):
+            commands = asyncio.Queue()
+            with (patch("buddy.rtc.run", engine), patch.object(service.Feed, "commands", commands, create=True),
+                  patch("buddy.providers.Eager", provider)):
+                return await service.session({"overlay": [0, 0, 9, 9], **chosen}, lambda *_a, **_f: None, commands)
+
+        for picture, expected, at in (("sharp", [[0, 0, 9, 9], [5, 5, 20, 20]], [[2000, 10]]), ("overview", [None, None], [])):
+            covers, sharp.cover = [], None
+            points.clear()
+            self.assertEqual(asyncio.run(run(picture=picture))["reason"], "finished")
+            self.assertEqual((covers, points, options[-1]), (expected, at, picture))
 
     def test_monitors_without_a_picture_are_reported_once_by_place(self):
         import asyncio
