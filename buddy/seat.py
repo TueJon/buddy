@@ -19,6 +19,14 @@ def emit(**event):
         print(json.dumps(event), flush=True)
 
 
+def taken(buffer):
+    """When the capture took this picture, in microseconds of its own clock, or None.
+
+    The encoder keeps the time, so a frame of the video and a still picture can be compared.
+    """
+    return None if buffer.pts == Gst.CLOCK_TIME_NONE else buffer.pts // 1000
+
+
 def capture(sink, done, first=None, index=0):
     while not done.is_set():
         sample = first or sink.emit("try-pull-sample", 100000000)
@@ -26,11 +34,12 @@ def capture(sink, done, first=None, index=0):
         if not sample:
             continue
         buf = sample.get_buffer()
+        stamp = taken(buf)
         emit(
             index=index,
             v=base64.b64encode(buf.extract_dup(0, buf.get_size())).decode(),
             key=not buf.has_flags(Gst.BufferFlags.DELTA_UNIT),
-            ts=int(time.monotonic() * 1e6),
+            ts=int(time.monotonic() * 1e6) if stamp is None else stamp,
         )
 
 

@@ -97,9 +97,10 @@ def watch(provider, trace):
     from .providers import ALONE
 
     plan, hear, clips = provider.plan, provider.hear, itertools.count(1)
+    look, looks = provider.look, itertools.count(1)
     (trace.path / "models").mkdir(mode=0o700)
 
-    def call(name, run, request, sent, media, data):
+    def call(name, run, request, sent, media, data, kept=()):
         began = time.time_ns() / 1e6
         note = {"name": name, "ms": round(began - trace.start), **sent}
         try:
@@ -114,6 +115,16 @@ def watch(provider, trace):
                 if data:
                     note["file"] = name + media
                     trace.append("models/" + note["file"], base64.b64decode(data))
+                if kept:
+                    note["sent"] = "\n\n".join(text for text, _ in kept)
+                    note["pictures"] = []
+                for picture in (p for _, pictures in kept for p in pictures):
+                    file = f"{name}-{len(note['pictures']) + 1}{media}"
+                    trace.append("models/" + file, base64.b64decode(picture["jpeg"]))
+                    note["pictures"].append(
+                        {"file": file, "monitor": picture["index"] + 1}
+                        | {k: picture[k] for k in ("width", "height")}
+                    )
                 text = json.dumps(note, ensure_ascii=False, indent=1)
                 trace.append(f"models/{name}.json", text.encode())
 
@@ -129,7 +140,14 @@ def watch(provider, trace):
             + body["input"][0]["content"][0]["text"],
         }
         picture = (request.get("image") or "").partition(",")[2]
-        return call(request["id"], plan, request, sent, ".jpg", picture)
+        kept = []
+        if getattr(provider, "sharp", None):
+            # Every message of this call with the pictures that were new in it.
+            request["keep"] = lambda *message: kept.append(message)
+        try:
+            return call(request["id"], plan, request, sent, ".jpg", picture, kept)
+        finally:
+            request.pop("keep", None)
 
     def heard(clip):
         sent = {"through": provider.listener, "sent": clip["before"]}
@@ -137,4 +155,9 @@ def watch(provider, trace):
             sent["sent"] = provider.spelling()
         return call(f"check{next(clips)}", hear, clip, sent, ".wav", clip["audio"])
 
-    provider.plan, provider.hear = planned, heard
+    def looked(request):
+        sent = {"through": provider.planner, "sent": provider.glance(request)}
+        picture = (request.get("image") or "").partition(",")[2]
+        return call(f"look{next(looks)}", look, request, sent, ".jpg", picture)
+
+    provider.plan, provider.hear, provider.look = planned, heard, looked

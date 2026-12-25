@@ -1,8 +1,10 @@
 // Buddy in the Shell: the floating window, a glow at the screen edge, a ripple at
 // each click and a panel icon. It only shows what the app reports and passes on what the
-// user presses or types. It never sees the microphone, the screen or a key.
+// user presses or types, and during a session on which monitor the pointer is. It never
+// sees the microphone, the screen or a key.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Graphene from 'gi://Graphene';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -23,6 +25,7 @@ const Proxy = Gio.DBusProxy.makeProxyWrapper(`<node><interface name="at.jonastue
   <method name="Say"><arg name="text" type="s" direction="in"/></method>
   <method name="Typing"><arg name="on" type="b" direction="in"/></method>
   <method name="Cover"><arg name="box" type="ai" direction="in"/></method>
+  <method name="Pointer"><arg name="at" type="ai" direction="in"/></method>
   <method name="Remember"><arg name="monitors" type="s" direction="in"/><arg name="place" type="ai" direction="in"/></method>
   <signal name="Status"><arg type="s"/></signal>
   <signal name="Level"><arg type="d"/></signal>
@@ -102,6 +105,7 @@ export default class Buddy extends Extension {
         this._window?.hide();
         this._signals = this._proxy = null;
         this._light(false);
+        this._follow(false);
         this._panel.visible = false;
     }
 
@@ -116,6 +120,30 @@ export default class Buddy extends Extension {
         this._panel.accessible_name = `Buddy, ${status.text.show}`;
         this._light(status.state === 'live' && status.glow);
         this._window.update(status);
+        this._follow(status.state === 'live');
+    }
+
+    // The monitor with the pointer gets the sharpest picture. Nothing tells when the pointer
+    // changes to another one, so this looks four times a second, only during a session.
+    _follow(on) {
+        if (Boolean(this._pointer) === on)
+            return;
+        if (!on) {
+            GLib.source_remove(this._pointer);
+            this._pointer = 0;
+            return;
+        }
+        let last = -1;
+        const look = () => {
+            const monitor = global.display.get_current_monitor();
+            if (monitor !== last) {
+                last = monitor;
+                this._call('Pointer', global.get_pointer().slice(0, 2).map(Math.round));
+            }
+            return GLib.SOURCE_CONTINUE;
+        };
+        this._pointer = GLib.timeout_add(GLib.PRIORITY_LOW, 250, look);
+        look();
     }
 
     // Glow and ripple ------------------------------------------------------------

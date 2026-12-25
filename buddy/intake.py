@@ -7,6 +7,8 @@ current when the model started the response, never when the batch arrived.
     {"steps": [...], "turn": 5, ...}        the user has spoken five phrases so far
     {"interrupt": 4}                        revoke every generation below 4
     "interrupt"                             revoke whatever is queued or running
+    {"stills": 5, "focus": 1, ...}          send new sharp pictures, see stills.py
+    {"cover": [x, y, width, height]}        hide Buddy's own window in them from now on
     "stop" or end of file                   revoke the desktop
 """
 
@@ -14,9 +16,15 @@ import json
 import queue
 import threading
 import time
+from functools import partial
 
-from .monitors import check_targets
-from .visual import perform, repeated, validate
+from .monitors import check_targets, route
+from .unseen import Unseen, check_keyboard
+from .visual import PAUSE, perform, repeated, validate
+
+# While a monitor has no picture, a click aims the keyboard for this many seconds after
+# the last input. Then the user may have turned to a window that Buddy does not see.
+AIMED = 5
 
 
 class Fence:
@@ -51,9 +59,10 @@ class Fence:
         return self.token
 
 
-def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
+def operate(desktop, table, limit, *, stream, emit, closed_errors=(), stills=None):
     """Serialize input for ``desktop`` while the reader thread stays responsive."""
     previous = last_token = last_turn = None
+    aimed = 0  # Until when the keyboard is on a visible window, see check_keyboard.
     count = 0
     cancel = desktop.closed
     incoming = queue.Queue()
@@ -69,6 +78,8 @@ def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
                     fence.revoke()
                 elif isinstance(batch, dict) and "interrupt" in batch:
                     fence.revoke(batch["interrupt"])
+                elif isinstance(batch, dict) and stills and ("stills" in batch or "cover" in batch):
+                    stills(batch)
                 else:
                     incoming.put((batch, fence.admit(batch)))
         finally:
@@ -91,9 +102,15 @@ def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
         if token is not last_token or turn != last_turn:
             # A correction or a new phrase ("louder") may need the same gesture again.
             previous, last_token, last_turn = None, token, turn
+            aimed = 0
         try:
             steps = validate(batch)
-            check_targets(desktop.tiles, steps)
+            missing = getattr(desktop, "missing", ())
+            check_targets(desktop.tiles, steps, missing)
+            # Waits at the start of the batch let time pass before its first key.
+            pauses = next((i for i, s in enumerate(steps) if s["kind"] != "wait"), 0)
+            typing = time.monotonic() + pauses * PAUSE
+            after = missing and check_keyboard(steps, typing < aimed)
             if previous and repeated(previous, batch):
                 emit(state="blocked", reason="repeated input", **ref)
                 continue
@@ -108,15 +125,23 @@ def operate(desktop, table, limit, *, stream, emit, closed_errors=()):
                     raise PermissionError
                 desktop.send(method, pattern, args, interrupted=token)
 
-            n = perform(batch, send, token, keymap=table)
+            before, aimed = aimed, 0  # Until every step has run.
+            n = perform(
+                batch, send, token, keymap=table, route=partial(route, [*desktop.tiles, *missing])
+            )
             if any(step["kind"] != "wait" for step in steps):
                 previous = batch
+                aimed = time.monotonic() + AIMED if after else 0
+            else:
+                aimed = before
             emit(
                 state="dispatched",
                 steps=n,
                 ms=round(1000 * (time.monotonic() - start)),
                 **ref,
             )
+        except Unseen as error:
+            emit(state="blocked", reason=str(error), **ref)
         except (KeyError, ValueError, TypeError, AttributeError):
             emit(state="blocked", reason="unsupported input or coordinates", **ref)
         except PermissionError:

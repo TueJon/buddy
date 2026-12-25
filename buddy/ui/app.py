@@ -14,7 +14,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from . import APP_ID, VERSION, WEBSITE, shortcut
 from .i18n import _
-from .buddy import Buddy
+from .buddy import Buddy, unseen
 # All pages load at the start, so an update under a running app never mixes old and new code.
 from .preferences import Preferences, model_dialog
 from .settings import ROOT, Settings
@@ -39,6 +39,7 @@ INTERFACE = """<node><interface name="at.jonastuechler.Buddy1">
   <method name="Say"><arg name="text" type="s" direction="in"/></method>
   <method name="Typing"><arg name="on" type="b" direction="in"/></method>
   <method name="Cover"><arg name="box" type="ai" direction="in"/></method>
+  <method name="Pointer"><arg name="at" type="ai" direction="in"/></method>
   <method name="Remember"><arg name="monitors" type="s" direction="in"/><arg name="place" type="ai" direction="in"/></method>
   <signal name="Status"><arg type="s"/></signal>
   <signal name="Level"><arg type="d"/></signal>
@@ -230,7 +231,12 @@ class Application(Adw.Application):
             return {"kind": kind, "id": notice["id"], "title": "", "text": text, "back": "" if pressed else back}
         if kind == "silent":
             return {"kind": kind, "id": 0, "title": "", "text": _("I can't hear you. Is the microphone on?")}
+        if kind == "missing":
+            # Another set of screens is another notice, also after the last one was closed.
+            number = sum(1 << s["number"] for s in notice["screens"])
+            return {"kind": kind, "id": number, "title": "", "text": unseen(notice["screens"])}
         why = {
+            "unseen": _("One screen has no picture yet. Buddy only acts where it can see."),
             "covered": _("The place lies under this window. Move the window if Buddy needs it."),
             "changed": _("The screen changed in the meantime. Buddy looks again."),
         }.get(notice["why"], _("This input was not allowed."))
@@ -270,6 +276,8 @@ class Application(Adw.Application):
         elif method == "Cover":
             box = params.unpack()[0]
             self.buddy.covering(box if len(box) == 4 else None)
+        elif method == "Pointer":
+            self.buddy.pointing(params.unpack()[0])
         elif method == "Remember":
             monitors, place = params.unpack()
             places = {k: v for k, v in self.settings["places"].items() if k != monitors}

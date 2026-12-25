@@ -18,6 +18,7 @@ from .menu import PLANNED, choose
 from .microphone import MicError
 from .providers import KEYS, Eager, Gemini
 from .rtc import CaptureError, run
+from .unseen import instruction
 from .visual import SHORTCUTS
 
 # Name shown before sharing, credential and session setup of each live service.
@@ -29,7 +30,7 @@ SERVICES = {
 }
 
 
-def configuration(height, tiles=None):
+def configuration(height, tiles=None, missing=()):
     config = deepcopy(session)
     config["speech_eagerness"] = "high"
     config["instructions"] = (
@@ -93,6 +94,7 @@ def configuration(height, tiles=None):
             " Shared monitors in desktop x then y order, numbered from 1. Video rectangles [left,top,width,height]: "
             + str(tiles)
             + ". Use global video coordinates. Ignore black margins. Check focus before typing."
+            + instruction(missing)
         )
         config["instructions"] += mapping
         model["instructions"] += mapping
@@ -104,7 +106,7 @@ def service(args):
     name = getattr(args, "provider", "openai")
     options = {}
     if name in PLANNED:
-        for part in ("planner", "listener"):
+        for part in ("planner", "listener", "picture"):
             if value := getattr(args, part, None):
                 options[part] = value
     return SERVICES[name][2](**options)
@@ -125,9 +127,10 @@ async def start(args, path):
     last = None
     warned = set()
     silent = False
+    missing = []
 
     def report(stats):
-        nonlocal last, silent
+        nonlocal last, silent, missing
         if not stats.get("bytes") or not stats.get("frames"):
             return
         if last is None:
@@ -141,6 +144,15 @@ async def start(args, path):
                 flush=True,
             )
         silent = stats.get("silent", False)
+        if (now := stats.get("missing", [])) != missing:
+            missing = now
+            numbers = ", ".join(str(index + 1) for index in missing)
+            print(
+                f"Warnung · Noch kein Bild von Bildschirm {numbers}. Dort sieht und macht Buddy nichts."
+                if missing
+                else "Alle Bildschirme liefern jetzt ein Bild.",
+                flush=True,
+            )
         if stats.get("deadline"):
             remaining = (stats["deadline"] - stats["now"]) / 1000
             for threshold in (60, 10):
@@ -277,6 +289,12 @@ def main(argv=None):
         choices=("check", "api", "codex", "off"),
         default="check",
         help="Second check of each utterance: gpt-transcribe, or Astra on the API or Codex plan",
+    )
+    parser.add_argument(
+        "--picture",
+        choices=("sharp", "overview"),
+        help="What the planner on the Codex plan sees on the eager and silent route: one sharp "
+        "picture per monitor, or one small picture of all of them",
     )
     args = parser.parse_args(argv)
     chosen = not argv and sys.stdin.isatty()

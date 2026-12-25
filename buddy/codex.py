@@ -166,7 +166,8 @@ class Codex:
 
     def thread(self, role):
         model, tier, instructions = role
-        thread = {"server": self.place(), "used": 0}
+        # What it was shown so far, for callers that send only news.
+        thread = {"server": self.place(), "used": 0, "seen": {}}
         try:
             thread["id"] = self.begin(thread["server"], model, tier, instructions)
         except BaseException:
@@ -217,21 +218,27 @@ class Codex:
         return box["text"], box["usage"]
 
     def answer(self, thread, content, schema):
-        """One turn. A thread that failed is not used again."""
+        """One turn. A thread that failed is not used again.
+
+        ``content`` is a list, or a function that makes it from what the thread was shown.
+        """
         try:
+            if callable(content):
+                content = content(thread["seen"])
             return self.turn(thread, content, schema)
         except BaseException:
             self.retire(thread)
             raise
 
-    def warm(self, role, schema, count=1):
+    def warm(self, role, schema, count=1, content=None):
         """Prepare threads whose first, slow turn is already behind them."""
+        content = content or [{"type": "text", "text": "Nothing was said yet."}]
 
         def prepare():
             try:
                 thread = self.thread(role)
-                text = [{"type": "text", "text": "Nothing was said yet."}]
-                self.answer(thread, text, schema)
+                self.answer(thread, content, schema)
+                thread["clean"] = True  # It has not heard a request yet.
                 self.idle[role].append(thread)
             except (OSError, RuntimeError, TimeoutError, ValueError):
                 pass  # The next real call starts its own thread and reports a failure.
@@ -251,14 +258,25 @@ class Codex:
                 idle.remove(thread)
             return thread
 
-    def ask(self, role, content, schema):
+    def forget(self, role, number=None):
+        """Drop the idle threads that know a request, or only the one with this number."""
+        with self.lock:
+            idle = self.idle[role]
+            gone = [t for t in idle if (t["id"] == number if number else not t.get("clean"))]
+            self.idle[role] = [t for t in idle if t not in gone]
+        for thread in gone:
+            self.retire(thread)
+
+    def ask(self, role, content, schema, opening=None):
+        """The answer of a warm thread. ``opening`` is the first turn of the one that follows."""
         thread = self.take(role) or self.thread(role)
+        thread["clean"] = False
         text, usage = self.answer(thread, content, schema)
         if thread["used"] < TURNS:
             self.idle[role].append(thread)
         else:
             self.retire(thread)
-            self.warm(role, schema)
+            self.warm(role, schema, content=opening)
         return {
             **json.loads(text),
             # Which conversation answered and how many turns it still remembered.

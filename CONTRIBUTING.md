@@ -5,7 +5,7 @@ Bug reports, translations and tests on other hardware help most. Please open an 
 ```bash
 uv sync --extra guest
 .venv/bin/python -m unittest discover          # engine and app, offline
-/usr/bin/python3 -m unittest tests.test_app    # the session model, needs PyGObject
+/usr/bin/python3 -m unittest tests.test_app tests.test_android_server  # need PyGObject
 node tests/eager_rules.js                      # planner rules and locks
 BUDDY_CHROME=$(command -v google-chrome) .venv/bin/python -m unittest tests.engine_checks
 tests/shell_rig.sh python3 tests/rig_check.py session   # app and overlay with real clicks

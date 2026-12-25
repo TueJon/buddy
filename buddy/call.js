@@ -62,6 +62,19 @@ async (params, speech) => {
   };
   const tiles = params.tiles || [[0, 0, canvas.width, canvas.height]];
   const visible = new Set();
+  // A monitor without a picture holds up nothing. It joins with its first frame.
+  const missing = new Set(params.missing);
+  const joined = tiles.map(() => -Infinity);
+  stats.missing = [...missing];
+  for (const index of missing) {
+    const [x, y, w, h] = tiles[index];
+    ctx.fillStyle = "#202020";
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "20px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("No picture from this screen yet", x + w / 2, y + h / 2, w);
+  }
   const decoded = tiles.map(() => 0);
   stats.monitors = tiles.length;
   const decoders = tiles.map((rect, index) => {
@@ -71,7 +84,11 @@ async (params, speech) => {
         frame.close();
         decoded[index]++;
         visible.add(index);
-        if (visible.size === tiles.length) stats.frames++;
+        if (missing.delete(index)) {
+          stats.missing = [...missing];
+          joined[index] = performance.now();
+        }
+        if (visible.size + missing.size === tiles.length) stats.frames++;
       },
       error: (e) => (stats.error = e.message),
     });
@@ -248,6 +265,26 @@ async (params, speech) => {
       return "System audio keys affect every app. Find the requested window using Activities and inspect the app control. Never broaden scope.";
     return null;
   }
+  // The delegated model must have seen the monitor before it chose a target there.
+  const begun = new Map();
+  function unseenGuard(steps, since) {
+    if (!Array.isArray(steps) || !params.missing?.length) return null;
+    for (const step of steps) {
+      if (typeof step !== "string" || !/^\s*(?:click|double|drag|rightclick|scroll)(?!\p{L})/iu.test(step)) continue;
+      // The worker reads more spellings of a number than this check does.
+      const match = /^(?:(?:click|double|rightclick)((?: \d+){2})|scroll((?: \d+){2}) -?\d+|drag((?: \d+){4}))$/.exec(step.trim().replace(/\s+/g, " "));
+      if (!match) return "Unsupported input or coordinates.";
+      const [x, y, x2 = x, y2 = y] = (match[1] || match[2] || match[3]).trim().split(" ").map(Number);
+      // It moves a drag in twelve steps, and each of them reaches what lies there.
+      for (let i = 0; i <= 12; i++) {
+        const px = x + (x2 - x) * i / 12, py = y + (y2 - y) * i / 12;
+        const index = tiles.findIndex(([l,t,w,h])=>px>=l && px<l+w && py>=t && py<t+h);
+        if (missing.has(index)) return "There is no picture of that monitor yet. Act only on monitors that show one.";
+        if (joined[index] > since - 1500) return "There was no picture of that monitor when you chose the target. Look at it now, then decide again.";
+      }
+    }
+    return null;
+  }
   function clickGuard(steps, call) {
     if (!Array.isArray(steps)) return null;
     let clicked = false, dismissed = false;
@@ -346,6 +383,7 @@ async (params, speech) => {
       trace.event("transcripts", {heard:stats.heard, spoken:stats.spoken});
     if (m.type === "session.delegation.created")
       stats.delegated ??= performance.now();
+    if (m.event?.type === "response.created") begun.set(m.delegation_id, performance.now());
     const i = m.event?.item;
     if (
       m.event?.type === "response.output_item.done" &&
@@ -390,7 +428,7 @@ async (params, speech) => {
       const before = stats.frames;
       const blocked = stale ? "User corrected the task. End this delegation. Do not retry."
         : again ? "The user just corrected this step. Repeat it only if the newest request asks for it."
-        : params.local && (scopeGuard(request) || clickGuard(request?.steps, i.call_id));
+        : params.local && (scopeGuard(request) || unseenGuard(request?.steps, begun.get(job) ?? received) || clickGuard(request?.steps, i.call_id));
       const result = blocked ? {state:"blocked",reason:blocked} : await window.execute({...request, epoch:version, turn});
       trace?.event("result", {call:i.call_id, result});
       if (closing) return;

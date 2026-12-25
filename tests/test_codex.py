@@ -86,6 +86,32 @@ class CodexPlan(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "ended"):
             self.ask()
 
+    def test_a_thread_remembers_what_it_was_shown(self):
+        def content(seen):
+            seen["turns"] = seen.get("turns", 0) + 1
+            shown.append(seen["turns"])
+            return [{"type": "text", "text": "hello"}]
+
+        def broken(_seen):
+            raise RuntimeError("no picture")
+
+        shown = []
+        for worker in self.plan.warm(self.role, {}, 1, content):
+            worker.join(5)
+        for _ in range(codex.TURNS - 1):
+            self.plan.ask(self.role, content, {}, content)
+        for _ in range(200):
+            if self.plan.idle[self.role]:
+                break
+            time.sleep(0.01)
+        # The next thread starts with an empty memory and gets the opening.
+        self.assertEqual(shown, [*range(1, codex.TURNS + 1), 1])
+        # Nobody knows what the server kept of a message that failed on the way.
+        with self.assertRaisesRegex(RuntimeError, "no picture"):
+            self.plan.ask(self.role, broken, {})
+        self.plan.ask(self.role, content, {})
+        self.assertEqual(shown[-1], 1)
+
     def test_silence_names_the_reason(self):
         real = threading.Event.wait
         short = patch.object(threading.Event, "wait", lambda event, limit=None: real(event, min(limit or 1, 1)))
