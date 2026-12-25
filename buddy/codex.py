@@ -238,6 +238,7 @@ class Codex:
             try:
                 thread = self.thread(role)
                 self.answer(thread, content, schema)
+                thread["clean"] = True  # It has not heard a request yet.
                 self.idle[role].append(thread)
             except (OSError, RuntimeError, TimeoutError, ValueError):
                 pass  # The next real call starts its own thread and reports a failure.
@@ -257,9 +258,19 @@ class Codex:
                 idle.remove(thread)
             return thread
 
+    def forget(self, role, number=None):
+        """Drop the idle threads that know a request, or only the one with this number."""
+        with self.lock:
+            idle = self.idle[role]
+            gone = [t for t in idle if (t["id"] == number if number else not t.get("clean"))]
+            self.idle[role] = [t for t in idle if t not in gone]
+        for thread in gone:
+            self.retire(thread)
+
     def ask(self, role, content, schema, opening=None):
         """The answer of a warm thread. ``opening`` is the first turn of the one that follows."""
         thread = self.take(role) or self.thread(role)
+        thread["clean"] = False
         text, usage = self.answer(thread, content, schema)
         if thread["used"] < TURNS:
             self.idle[role].append(thread)

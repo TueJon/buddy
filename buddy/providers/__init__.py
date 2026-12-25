@@ -213,6 +213,7 @@ SPEAKING = "gpt-live-1.2"
 PLANNING = "gpt-6.1-terra"
 CHECKING = "gpt-transcribe"
 LISTENING = "gpt-6.3-astra"
+TIER = "priority"
 
 
 class Eager:
@@ -228,7 +229,7 @@ class Eager:
         self,
         backend=PLANNING,
         *,
-        tier="priority",
+        tier=TIER,
         ear=LISTENING,
         voice=True,
         planner="api",

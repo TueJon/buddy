@@ -12,3 +12,5 @@ __pycache__/
 *.log
 runs/
 dist/
+android/build/
+android/app/build/
