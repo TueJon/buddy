@@ -25,7 +25,7 @@ class Tuning(unittest.TestCase):
     def test_the_program_uses_the_listed_values(self):
         stills = int(re.search(r"^QUALITY = (\d+)", (BUDDY / "stills.py").read_text(), re.M)[1])
         found = {
-            "codex.TURNS": codex.TURNS, "codex.THREADS": codex.THREADS, "codex.WAIT": codex.WAIT,
+            "codex.TURNS": codex.TURNS, "codex.THREADS": codex.THREADS, "codex.WAIT": codex.WAIT, "codex.REST": codex.REST,
             "sharp.PATIENCE": sharp.PATIENCE, "sharp.LOOKS": sharp.LOOKS, "stills.QUALITY": stills,
             "service.PATIENCE": service.PATIENCE,
         }
