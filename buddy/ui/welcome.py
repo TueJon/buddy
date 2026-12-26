@@ -6,7 +6,7 @@ from . import secrets
 from .i18n import _
 from .orb import Orb
 from .settings import codex_ready, microphones
-from .widgets import LevelMeter, background, box, button, icon_button, keycaps, label
+from .widgets import LevelMeter, background, box, button, choice_row, icon_button, keycaps, label
 
 
 class Welcome(Gtk.Box):
@@ -187,7 +187,7 @@ class Welcome(Gtk.Box):
 
 def combo(settings, name, title, choices, subtitle="", changed=None):
     """A choice between values, stored under name."""
-    row = Adw.ComboRow(title=title, subtitle=subtitle, model=Gtk.StringList.new([text for _value, text in choices]))
+    row = choice_row(title, [text for _value, text in choices], subtitle)
     values = [value for value, _text in choices]
     if settings[name] in values:
         row.set_selected(values.index(settings[name]))
@@ -205,10 +205,12 @@ def microphone_row(settings, meter=None):
     found = microphones()
     names = {description: name for name, description in found}
     choices = [("", _("System default")), *((d, d) for _n, d in found)]
-    return combo(
+    row = combo(
         settings, "microphone", _("Microphone"), choices,
         changed=lambda value: meter and meter.use(names.get(value, "")),
     )
+    row.set_use_subtitle(True)  # Names of devices can be longer than the row.
+    return row
 
 
 def language_row(settings):

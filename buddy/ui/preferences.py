@@ -9,7 +9,7 @@ from .details import values_page
 from .i18n import _
 from .settings import codex_ready
 from .welcome import combo, language_row, microphone_row
-from .widgets import background, icon_button, keycaps
+from .widgets import background, choice_row, icon_button, keycaps
 
 
 def switch(settings, name, title, subtitle="", changed=None):
@@ -57,7 +57,7 @@ class PlannerGroup(Adw.PreferencesGroup):
 
     def choice(self, name, way, title, choices, now):
         values = [value for value, _text in choices]
-        row = Adw.ComboRow(title=title, model=Gtk.StringList.new([text for _value, text in choices]))
+        row = choice_row(title, [text for _value, text in choices])
         row.set_selected(values.index(now))
 
         def store(*_args):
@@ -188,12 +188,12 @@ class Preferences(Adw.PreferencesDialog):
                 ("sharp", _("One sharp picture per screen")), ("overview", _("One small picture of all screens"))],
                 _("Sharp pictures need the ChatGPT plan")),
             combo(s, "listener", _("Second listen"), [
-                ("check", _("Fast check (recommended)")), ("api", _("Most precise, about $0.15 per minute")),
-                ("codex", _("Most precise with the ChatGPT plan, slow")), ("off", _("Off"))],
+                ("check", _("Fast check (recommended)")), ("api", _("Precise, $0.15 per minute")),
+                ("codex", _("Precise, ChatGPT plan, slow")), ("off", _("Off"))],
                 _("Checks every sentence again for misheard words"), self.models.refresh),
         ))
         page.add(self.models)
-        words = Adw.EntryRow(title=_("Names and terms, separated by commas"), text=", ".join(s["keywords"]), show_apply_button=True)
+        words = Adw.EntryRow(title=_("Terms, separated by commas"), text=", ".join(s["keywords"]), show_apply_button=True)
         words.connect("apply", lambda row: s.put("keywords", [w.strip() for w in row.get_text().split(",") if w.strip()][:100]))
         page.add(self.group(_("Vocabulary"), words, description=_("Helps with names of people, projects and products.")))
         return page

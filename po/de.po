@@ -517,11 +517,11 @@ msgstr "Zweites Hinhören"
 msgid "Fast check (recommended)"
 msgstr "Schnelle Prüfung (empfohlen)"
 
-msgid "Most precise, about $0.15 per minute"
-msgstr "Am genauesten, etwa 0,15 $ pro Minute"
+msgid "Precise, $0.15 per minute"
+msgstr "Genau, 0,15 $ pro Minute"
 
-msgid "Most precise with the ChatGPT plan, slow"
-msgstr "Am genauesten mit dem ChatGPT-Abo, langsam"
+msgid "Precise, ChatGPT plan, slow"
+msgstr "Genau, ChatGPT-Abo, langsam"
 
 msgid "Off"
 msgstr "Aus"
@@ -529,8 +529,8 @@ msgstr "Aus"
 msgid "Checks every sentence again for misheard words"
 msgstr "Prüft jeden Satz noch einmal auf falsch Gehörtes"
 
-msgid "Names and terms, separated by commas"
-msgstr "Namen und Begriffe, mit Komma getrennt"
+msgid "Terms, separated by commas"
+msgstr "Begriffe, mit Komma getrennt"
 
 msgid "Vocabulary"
 msgstr "Wortschatz"
