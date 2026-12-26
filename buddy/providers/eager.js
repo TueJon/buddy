@@ -343,7 +343,7 @@
     flying--;
     goodAt = now();
     const stale = from !== turn || acting || number < newest;
-    media.trace?.event("plan", {response, ms:Math.round(now() - at), speaking, stale, behind:version - seen, heard:story.findLast(s => s.kind === "user")?.text.slice(-80), seen:answer.seen, aim:answer.aim, steps:answer.steps, effect:answer.effect, say:answer.say});
+    media.trace?.event("plan", {response, ms:Math.round(now() - at), speaking, stale, behind:version - seen, heard:story.findLast(s => s.kind === "user")?.text.slice(-80), seen:answer.seen, aim:answer.aim, model:answer.model, steps:answer.steps, effect:answer.effect, say:answer.say});
     meter.plans++;
     for (const key of ["input_tokens", "cached_tokens", "output_tokens"]) meter[key] += answer[key] || 0;
     bill();

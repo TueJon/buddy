@@ -226,14 +226,17 @@ class Access(NamedTuple):
     efforts: tuple
 
 
+# The ChatGPT plan blocks these two for up to a minute after about five quick questions and
+# goes on answering with the third. Measured on 2026-12-26: 22 questions in a minute.
+SPARE = {PLANNING: "gpt-6.1-sol", "gpt-6.2-sol": "gpt-6.1-sol"}
 # What the app offers for the planner. More thinking takes longer with every step.
 PLANNERS = {
     "codex": Access(
-        (PLANNING, "gpt-6.2-sol", "gpt-6-luna", "gpt-6.2-astra", "gpt-6.3-astra"),
+        (PLANNING, "gpt-6.1-sol", "gpt-6.2-sol", "gpt-6-luna", "gpt-6.2-astra", "gpt-6.3-astra"),
         ("low", "medium", "high"),
     ),
     "api": Access(
-        (PLANNING, "gpt-6.2-sol", "gpt-6-luna", "gpt-6.2-astra", "gpt-6.3-astra"),
+        (PLANNING, "gpt-6.1-sol", "gpt-6.2-sol", "gpt-6-luna", "gpt-6.2-astra", "gpt-6.3-astra"),
         ("none", "low", "medium", "high"),
     ),
 }
@@ -493,6 +496,8 @@ class Eager:
             schema = self.request({"story": [], "speaking": False})["text"]["format"]
             workers += self.codex.warm(self.hands(), schema["schema"], 2, self.first())
             workers += self.codex.warm(self.eyes(), LOOKED)
+            if spare := self.codex.spare(self.hands()):
+                workers += self.codex.warm(spare, schema["schema"], 1, self.first())
         if self.listener == "codex":
             workers += self.codex.warm(self.ears(), HEARD, 2)
         # One warm thread is enough to begin. The others follow while the user starts to speak.

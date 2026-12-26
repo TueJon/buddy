@@ -212,7 +212,8 @@ def plan_card(plan):
     state = _("failed") if plan.get("error") else _("came too late, not used") if plan.get("late") else ""
     kind = "fail" if plan.get("error") else "late" if plan.get("late") else "plan"
     text = f'<div class="small dim"><button data-at={plan["ms"]}>{clock(plan["ms"])}</button> {escape(plan["name"])} · {seconds(plan["took"])}'
-    text += f' · {escape(plan["model"])}' if plan.get("model") else ""
+    model = answer.get("model") or plan.get("model")
+    text += f" · {escape(model)}" if model else ""
     text += f' · <span class="{"bad" if kind == "fail" else ""}">{escape(state)}</span></div>' if state else "</div>"
     if plan.get("error"):
         text += f"<div class=bad>{escape(plan['error'])}</div>"

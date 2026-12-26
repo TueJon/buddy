@@ -40,6 +40,8 @@ The application never sees sound or pictures. The key is only in the environment
 
 `PLANNERS` in `providers/__init__.py` lists the models and efforts for each way to the planner. `brain` turns the settings into one choice and falls back to the first entry for anything that is not listed.
 
+The ChatGPT plan refuses `gpt-6.1-terra` and `gpt-6.2-sol` with a 429 for up to a minute after about five quick questions, in new conversations and new processes too. `codex.py` then gives the same question to the model in `SPARE` at once, stops Codex's own tries and goes back after `REST` seconds.
+
 `tuning.py` is the table of all waits, limits and sizes. The app shows it under Preferences, Values. A knob for the adapter or the engine can be changed there and counts from the next session on. The others are read from the code that uses them. Each session writes the values and the model it used into its log.
 
 ## The question before a final step

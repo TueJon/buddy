@@ -44,6 +44,7 @@ TABLE = [
     # Connections and pictures
     Knob("turns", "model", 10, "", "Questions per conversation of the ChatGPT plan before a new one starts", "codex.TURNS"),
     Knob("threads", "model", 8, "", "Conversations per Codex process", "codex.THREADS"),
+    Knob("rest", "model", 30, "s", "Time another model answers after the ChatGPT plan refused the chosen one", "codex.REST"),
     Knob("wait", "model", 12, "s", "Longest wait for one answer of the ChatGPT plan", "codex.WAIT"),
     Knob("still", "model", 4, "s", "Longest wait for a sharp picture", "sharp.PATIENCE"),
     Knob("looks", "model", 2, "", "Extra sharp pictures the planner may ask for per question", "sharp.LOOKS"),

@@ -1092,3 +1092,6 @@ msgstr "Mit {model} etwa ${cost} pro Minute"
 
 msgid "Seeing and hearing"
 msgstr "Sehen und Hören"
+
+msgid "Time another model answers after the ChatGPT plan refused the chosen one"
+msgstr "So lange antwortet ein anderes Modell, nachdem das ChatGPT-Abo das gewählte abgewiesen hat"

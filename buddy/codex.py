@@ -11,10 +11,11 @@ import os
 import subprocess
 import tempfile
 import threading
+import time
 from collections import defaultdict
 from pathlib import Path
 
-from .providers import KEYS
+from .providers import KEYS, SPARE
 from .ui import VERSION
 
 # Nothing but the answer is wanted. Every tool would also add tokens to each turn.
@@ -31,8 +32,14 @@ OFF = (
 TURNS = 10
 # Seconds to wait for one answer.
 WAIT = 12
+# Seconds a model rests after the plan refused it. Its spare answers meanwhile.
+REST = 30
 # So many threads start on one server.
 THREADS = 8
+
+
+class Crowded(RuntimeError):
+    """The plan takes no more questions for this model right now."""
 
 
 def silence(reason):
@@ -98,6 +105,10 @@ class Server:
                 if data.get("willRetry"):
                     # Codex tries again by itself. If that takes too long, this is the reason.
                     turn["reason"] = str(error.get("additionalDetails") or error.get("message"))[:90]
+                    # Its own tries take longer than anybody waits, and none of them got through.
+                    if "429" in turn["reason"]:
+                        turn["crowded"] = True
+                        turn["ready"].set()
                 else:
                     turn["error"] = str(error.get("message"))[:200]
             elif kind == "turn/completed":
@@ -133,6 +144,7 @@ class Codex:
         self.starting = threading.Lock()
         self.servers = []
         self.idle = defaultdict(list)
+        self.resting = {}
         self.folder = tempfile.TemporaryDirectory(prefix="buddy-")
 
     def open(self):
@@ -201,7 +213,7 @@ class Codex:
             "usage": {},
         }
         try:
-            server.call(
+            begun = server.call(
                 "turn/start",
                 {
                     "threadId": thread["id"],
@@ -212,12 +224,31 @@ class Codex:
             )
             if not box["ready"].wait(WAIT):
                 raise silence(box.get("reason"))
+            if box.get("crowded"):
+                self.interrupt(server, thread["id"], begun)
+                raise Crowded(f"Codex does not answer: {box['reason']}")
         finally:
             del server.turns[thread["id"]]
         if box.get("error") or not box["text"]:
             raise RuntimeError(box.get("error") or "Codex gave no answer")
         thread["used"] += 1
         return box["text"], box["usage"]
+
+    @staticmethod
+    def interrupt(server, thread, begun):
+        """Codex would go on asking, and that counts against the plan too."""
+        if number := (begun.get("turn") or {}).get("id"):
+            end = {"threadId": thread, "turnId": number}
+            with server.lock:
+                server.serial += 1
+                line = {"id": server.serial, "method": "turn/interrupt", "params": end}
+            server.write(line)
+
+    @staticmethod
+    def spare(role):
+        """The same role with the model that answers when the plan refuses this one."""
+        model = SPARE.get(role[0])
+        return model and (model, *role[1:])
 
     def answer(self, thread, content, schema):
         """One turn. A thread that failed is not used again.
@@ -270,7 +301,22 @@ class Codex:
             self.retire(thread)
 
     def ask(self, role, content, schema, opening=None):
-        """The answer of a warm thread. ``opening`` is the first turn of the one that follows."""
+        """The answer of a warm thread. ``opening`` is the first turn of the one that follows.
+
+        A model the plan refuses rests for a while, and its spare gets the question at once.
+        """
+        spare = self.spare(role)
+        if spare and self.resting.get(role[0], 0) > time.monotonic():
+            role, spare = spare, None
+        try:
+            return self.question(role, content, schema, opening)
+        except Crowded:
+            if not spare:
+                raise
+            self.resting[role[0]] = time.monotonic() + REST
+            return self.question(spare, content, schema, opening)
+
+    def question(self, role, content, schema, opening):
         thread = self.take(role) or self.thread(role)
         thread["clean"] = False
         text, usage = self.answer(thread, content, schema)
@@ -284,6 +330,7 @@ class Codex:
             # Which conversation answered and how many turns it still remembered.
             "thread": thread["id"],
             "turn": thread["used"],
+            "model": role[0],
             "input_tokens": usage.get("inputTokens", 0),
             "cached_tokens": usage.get("cachedInputTokens", 0),
             "output_tokens": usage.get("outputTokens", 0),

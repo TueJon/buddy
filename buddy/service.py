@@ -46,7 +46,7 @@ PATIENCE = 60
 # Estimated dollars per minute of a session. See docs/local.md for the measurements.
 RECOGNITION, VOICE, PLANNER = 0.017, 0.07, 0.30
 # What the details window shows of each answer of the planner.
-PLAN = ("response", "ms", "speaking", "stale", "behind", "heard", "seen", "aim", "steps", "effect", "say")
+PLAN = ("response", "ms", "speaking", "stale", "behind", "heard", "seen", "aim", "steps", "effect", "say", "model")
 CHECKS = {"check": 0.0045, "api": 0.15, "codex": 0.0, "off": 0.0}
 
 

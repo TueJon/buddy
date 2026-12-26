@@ -125,9 +125,10 @@ class Details(Adw.Window):
         steps = " → ".join(event["steps"] or [])
         title = event["aim"] or event["say"] or _("Nothing to do yet")
         late = " · " + _("came too late, not used") if event["stale"] else ""
+        model = f" · {event['model']}" if event.get("model") else ""
         row = Adw.ExpanderRow(
             title=GLib.markup_escape_text(title), title_lines=2,
-            subtitle=GLib.markup_escape_text(f"{when} · {event['ms'] / 1000:.1f} s{late}" + (f"\n{steps}" if steps else "")),
+            subtitle=GLib.markup_escape_text(f"{when} · {event['ms'] / 1000:.1f} s{model}{late}" + (f"\n{steps}" if steps else "")),
         )
         for name, text in (
             (_("Heard until then"), event["heard"]), (_("Saw"), event["seen"]),
