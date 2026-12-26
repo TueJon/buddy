@@ -81,8 +81,10 @@ export default class Buddy extends Extension {
 
     // The app ------------------------------------------------------------------
     _connect() {
+        // An answer that arrives after this connection has ended must not change anything.
+        const ended = this._ended = new Gio.Cancellable();
         new Proxy(Gio.DBus.session, NAME, PATH, async (proxy, error) => {
-            if (error || !this._window)
+            if (error || ended.is_cancelled())
                 return;
             this._proxy = proxy;
             this._signals = [
@@ -91,21 +93,26 @@ export default class Buddy extends Extension {
                 proxy.connectSignal('Click', () => this._ripple()),
             ];
             try {
-                const [text] = await proxy.HelloAsync(this._window.area);
-                this._window?.forget();
+                const [text] = await proxy.HelloAsync(this._window.area, ended);
+                // The answer and the end can come at the same moment, too late to cancel.
+                if (ended.is_cancelled())
+                    return;
+                this._window.forget();
                 this._update(JSON.parse(text));
             } catch (e) {
                 console.debug(`Buddy: ${e.message}`);
             }
-        }, null, Gio.DBusProxyFlags.DO_NOT_AUTO_START);
+        }, ended, Gio.DBusProxyFlags.DO_NOT_AUTO_START);
     }
 
     _disconnect() {
+        this._ended?.cancel();
         this._signals?.forEach(id => this._proxy.disconnectSignal(id));
         this._window?.hide();
         this._signals = this._proxy = null;
         this._light(false);
         this._follow(false);
+        this._compose(false);
         this._panel.visible = false;
     }
 
@@ -116,11 +123,25 @@ export default class Buddy extends Extension {
     _update(status) {
         if (!this._window)
             return;
+        this._compose(status.state !== 'idle');
         this._panel.visible = status.state !== 'idle';
         this._panel.accessible_name = `Buddy, ${status.text.show}`;
         this._light(status.state === 'live' && status.glow);
         this._window.update(status);
         this._follow(status.state === 'live');
+    }
+
+    // A window that fills a monitor can go to it past the compositor. The capture that GNOME's
+    // dialog hands out then gets no picture, so during a session of the app every window is
+    // composed.
+    _compose(on) {
+        if (Boolean(this._composed) === on)
+            return;
+        this._composed = on;
+        if (on)
+            global.compositor.disable_unredirect();
+        else
+            global.compositor.enable_unredirect();
     }
 
     // The monitor with the pointer gets the sharpest picture. Nothing tells when the pointer

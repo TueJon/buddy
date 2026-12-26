@@ -1,9 +1,56 @@
 import unittest
 
-from buddy.monitors import arrange, check_targets, locate, route
+from buddy.monitors import arrange, check_targets, locate, places, route
+
+
+def state(*screens, layout=1):
+    """Mutter's ``GetCurrentState`` for screens of ``(x, y, width, height, scale, transform)``."""
+    monitors, logical = [], []
+    for n, (x, y, width, height, scale, transform) in enumerate(screens):
+        spec = (f"DP-{n}", "", "", "")
+        other = ("small", 640, 480, 60.0, 1.0, [1.0], {"is-preferred": True})
+        used = ("used", width, height, 60.0, 1.0, [1.0], {"is-current": True})
+        monitors.append((spec, [other, used], {}))
+        logical.append((x, y, scale, transform, n == 0, [spec], {}))
+    # A monitor that is switched off has no current mode and no place.
+    monitors.append((("HDMI-9", "", "", ""), [other], {}))
+    return 1, monitors, logical, {"layout-mode": layout}
 
 
 class Monitors(unittest.TestCase):
+    def test_the_area_of_a_monitor_is_the_one_mutter_uses(self):
+        for screen, area in [
+            ((0, 0, 1920, 1080, 1.0, 0), (0, 0, 1920, 1080)),
+            ((-1920, 40, 3840, 2160, 2.0, 0), (-1920, 40, 1920, 1080)),
+            ((0, 0, 3840, 2160, 1.25, 0), (0, 0, 3072, 1728)),
+            ((0, 0, 2560, 1440, 1.5, 0), (0, 0, 1707, 960)),
+            ((0, 0, 1366, 768, 1.3333333730697632, 0), (0, 0, 1024, 576)),
+            ((0, 0, 1925, 1085, 2.0, 0), (0, 0, 963, 543)),  # A half goes up.
+            ((0, 0, 1920, 1080, 1.0, 1), (0, 0, 1080, 1920)),
+            ((0, 0, 1920, 1080, 1.0, 2), (0, 0, 1920, 1080)),
+            ((0, 0, 3840, 2160, 1.5, 3), (0, 0, 1440, 2560)),
+            ((0, 0, 1920, 1080, 1.0, 6), (0, 0, 1920, 1080)),
+            ((0, 0, 1920, 1080, 1.0, 7), (0, 0, 1080, 1920)),
+        ]:
+            with self.subTest(screen):
+                self.assertEqual(places(state(screen)), [area])
+
+    def test_a_desktop_in_physical_pixels_does_not_count_the_scale(self):
+        screens = (0, 0, 3840, 2160, 2.0, 0), (3840, 0, 1920, 1080, 1.0, 1)
+        self.assertEqual(
+            places(state(*screens, layout=2)), [(0, 0, 3840, 2160), (3840, 0, 1080, 1920)]
+        )
+
+    def test_a_mode_that_mutter_does_not_list_leaves_the_size_open(self):
+        serial, monitors, logical, about = state(
+            (0, 0, 640, 400, 1.0, 0), (640, 0, 1920, 1080, 1.0, 0)
+        )
+        spec, (other, _), options = monitors[0]
+        monitors[0] = spec, [other], options
+        self.assertEqual(
+            places((serial, monitors, logical, about)), [None, (640, 0, 1920, 1080)]
+        )
+
     def test_single(self):
         tiles = arrange([(5, {"size": (1920, 1080)})])
         self.assertEqual(tiles[0].rect(), [0, 0, 1440, 810])

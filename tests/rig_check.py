@@ -1,6 +1,6 @@
 """Drives the app and its floating window with real clicks and keys.
 
-    tests/shell_rig.sh python3 tests/rig_check.py session|floating|switches|states|own|pages
+    tests/shell_rig.sh python3 tests/rig_check.py session|floating|switches|late|states|own|pages
 
 A scripted session runs in a private headless GNOME Shell. OUT gets the screenshots.
 """
@@ -76,6 +76,13 @@ def focus():
     return json.loads(rig("Focus")[0])
 
 
+def composed():
+    """Whether every window goes through the compositor, which the capture needs."""
+    count = rig("Composed")[0]
+    assert count in (0, 1), count
+    return bool(count)
+
+
 def write(text):
     rig("Type", GLib.Variant("(s)", (text,)))
 
@@ -120,6 +127,11 @@ def start(*args):
     return subprocess.Popen(["/usr/bin/python3", "-m", "buddy.ui", *args], cwd=ROOT)
 
 
+def extension(on):
+    call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions",
+         "EnableExtension" if on else "DisableExtension", GLib.Variant("(s)", ("buddy@jonastuechler.at",)))
+
+
 def settings(**values):
     path = Path(os.environ["XDG_CONFIG_HOME"]) / "buddy/app.json"
     path.parent.mkdir(exist_ok=True)
@@ -134,6 +146,7 @@ def session():
     start("--toggle").wait()
     until("shortcut starts a session", lambda: status()["state"] == "live")
     until("overlay and glow appear", lambda: {"buddy-window", "buddy-glow"} <= overlay().keys())
+    until("no window goes past the compositor", composed)
     until("overlay shows the spoken words", lambda: "Belvedere" in overlay()["buddy-words"][4])
     shot("overlay")
     until("a question waits", lambda: "buddy-yes" in overlay())
@@ -145,6 +158,7 @@ def session():
     assert sent("say") == [{"do": "say", "text": "Yes"}]
     until("the session ends by itself", lambda: status()["state"] == "idle")
     until("overlay disappears", lambda: "buddy-window" not in overlay())
+    until("windows may go past the compositor again", lambda: not composed())
     app("Toggle")
     until("a second session starts", lambda: status()["state"] == "live")
     app("Mute", GLib.Variant("(b)", (True,)))
@@ -157,6 +171,7 @@ def session():
     window.kill()
     window.wait()
     until("overlay goes when the app dies", lambda: "buddy-window" not in overlay(), 5)
+    until("and the compositor is as before", lambda: not composed())
     time.sleep(1.5)
     left = subprocess.run(["pgrep", "-fc", "buddy.service.*" + "demo"], capture_output=True, text=True)
     print("engines left:", left.stdout.strip())
@@ -326,19 +341,17 @@ def floating():
     print("ok   it comes back where it was")
 
     # Without the extension the app goes on alone, and nothing of it stays in the Shell.
-    def extension(on):
-        call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions",
-             "EnableExtension" if on else "DisableExtension", GLib.Variant("(s)", ("buddy@jonastuechler.at",)))
-
     tap(overlay()["buddy-keys"])
     until("the field has the keyboard", in_field)
     extension(False)
     until("nothing is left after disabling", lambda: not any(name.startswith("buddy-") for name in overlay()))
+    until("and the compositor is as before", lambda: not composed())
     until("the keyboard is free", lambda: focus() == {"window": "Note", "shell": ""})
     until("the engine covers nothing", lambda: not sent("cover")[-1]["box"] and not sent("typing")[-1]["on"])
     assert status()["state"] == "live"
     extension(True)
     until("the window comes back into the running session", lambda: "buddy-window" in overlay())
+    until("no window goes past the compositor", composed)
     app("Stop")
     until("the session ends", lambda: status()["state"] == "idle")
     until("the window goes", lambda: "buddy-window" not in overlay())
@@ -405,6 +418,71 @@ def switches():
     window.kill()
 
 
+def late():
+    """An answer to a connection that has ended changes nothing."""
+    settings(welcomed=True, language="en")
+    window = start("--demo", "--toggle")
+    until("session runs", lambda: status().get("state") == "live")
+    live = dict(status())
+    until("no window goes past the compositor", composed)
+    window.kill()
+    window.wait()
+    until("the compositor is as before", lambda: not composed())
+
+    # From here on this script is the app. It keeps the first and the fourth question of the Shell.
+    asked = []
+
+    def tell(question, **what):
+        question.return_value(GLib.Variant("(s)", (json.dumps({**live, **what}),)))
+
+    def on_call(*event):
+        asked.append(event[6])
+        if len(asked) in (2, 3):
+            tell(asked[-1], state="idle")
+
+    def appear():
+        return Gio.bus_own_name_on_connection(BUS, APP, Gio.BusNameOwnerFlags.NONE, None, None)
+
+    node = Gio.DBusNodeInfo.new_for_xml(
+        '<node><interface name="at.jonastuechler.Buddy1"><method name="Hello">'
+        '<arg type="ai" direction="in"/><arg type="s" direction="out"/></method></interface></node>'
+    )
+    BUS.register_object(OBJECT + "/Overlay", node.interfaces[0], on_call, None, None)
+    name = appear()
+
+    def questions(count):
+        while GLib.MainContext.default().iteration(False):
+            pass
+        return len(asked) >= count
+
+    def nothing(what):
+        end = time.monotonic() + 2
+        while time.monotonic() < end:
+            if composed() or overlay().keys() & {"buddy-window", "buddy-glow"}:
+                raise SystemExit(f"FAIL {what} still counts: {overlay()}")
+            time.sleep(0.1)
+        print(f"ok   {what} changes nothing")
+
+    until("the Shell asks", lambda: questions(1))
+    extension(False)
+    extension(True)
+    until("it asks again after a restart of the extension", lambda: questions(3))
+    tell(asked[0])
+    nothing("the late answer to the first question")
+
+    # The app answers and is gone at once. The Shell gets both at the same moment.
+    Gio.bus_unown_name(name)
+    name = appear()
+    until("the Shell asks the app that came back", lambda: questions(4))
+    busy = ("at.buddy.Rig", "/at/buddy/Rig", "at.buddy.Rig", "Busy", GLib.Variant("(i)", (600,)))
+    BUS.call(*busy, None, Gio.DBusCallFlags.NONE, -1, None, None)
+    BUS.flush_sync()
+    time.sleep(0.2)
+    tell(asked[3])
+    Gio.bus_unown_name(name)
+    nothing("an answer that comes together with the end of the app")
+
+
 def own():
     """The window minimises, comes back when it is launched again and stays on the clicked tab."""
     settings(welcomed=True)
@@ -456,4 +534,4 @@ def pages():
     window.kill()
 
 
-{"session": session, "floating": floating, "switches": switches, "states": states, "own": own, "pages": pages}[sys.argv[1]]()
+{"session": session, "floating": floating, "switches": switches, "late": late, "states": states, "own": own, "pages": pages}[sys.argv[1]]()
