@@ -13,6 +13,7 @@ import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
+from typing import NamedTuple
 
 from ..tuning import chosen
 from ..tuning import params as knobs
@@ -218,6 +219,39 @@ LISTENING = "gpt-6.3-astra"
 TIER = "priority"
 
 
+class Access(NamedTuple):
+    """A way to the planner: its models and how much they may think, the usual ones first."""
+
+    models: tuple
+    efforts: tuple
+
+
+# What the app offers for the planner. More thinking takes longer with every step.
+PLANNERS = {
+    "codex": Access(
+        (PLANNING, "gpt-6.2-sol", "gpt-6-luna", "gpt-6.2-astra", "gpt-6.3-astra"),
+        ("low", "medium", "high"),
+    ),
+    "api": Access(
+        (PLANNING, "gpt-6.2-sol", "gpt-6-luna", "gpt-6.2-astra", "gpt-6.3-astra"),
+        ("none", "low", "medium", "high"),
+    ),
+}
+
+
+def brain(options):
+    """The planner's way, model and effort with these options. Unknown wishes do not count."""
+    way = options.get("planner")
+    way = way if way in PLANNERS else "codex"
+    model, effort = (options.get(name) or {} for name in ("models", "efforts"))
+    model, effort = model.get(way), effort.get(way)
+    access = PLANNERS[way]
+    model = model if model in access.models else access.models[0]
+    effort = effort if effort in access.efforts else access.efforts[0]
+    # Astra always reasons.
+    return way, model, "low" if effort == "none" and "astra" in model else effort
+
+
 class Eager:
     """GPT-Live speaks, and the host asks a fast model for the next input as the words arrive.
 
@@ -241,11 +275,13 @@ class Eager:
         every_key=True,
         picture=None,
         tuning=None,
+        effort=None,
         **params,
     ):
         page, adapter = knobs(tuning)
         params = {**page, **params}
         self.tuning = chosen(tuning)
+        self.effort = effort or ("low" if planner == "codex" else "none")
         self.backend, self.tier, self.params = backend, tier, params
         ear = None if listener == "off" else ear
         self.ear, self.voice = ear, voice
@@ -344,10 +380,11 @@ class Eager:
             "model": self.backend,
             "store": False,
             "service_tier": self.tier,
-            "reasoning": {"effort": "none"},
+            "reasoning": {"effort": self.effort},
             "instructions": self.instructions,
             "prompt_cache_key": "buddy-eager",
-            "max_output_tokens": 600,
+            # Thinking counts as output too.
+            "max_output_tokens": 600 if self.effort == "none" else 6000,
             "input": [{"role": "user", "content": content}],
             "text": {
                 "format": {
@@ -474,13 +511,13 @@ class Eager:
 
     def hands(self):
         # Sol on the ultrafast tier answered sooner, but the plan throttles it within seconds.
-        return (self.backend, self.tier, self.instructions)
+        return (self.backend, self.tier, self.instructions, self.effort)
 
     def eyes(self):
-        return (self.backend, self.tier, LOOKER)
+        return (self.backend, self.tier, LOOKER, "low")
 
     def ears(self):
-        return (self.ear, "priority", LISTENER)
+        return (self.ear, "priority", LISTENER, "low")
 
     def close(self):
         if not self.codex:
@@ -630,10 +667,10 @@ class Eager:
                     "model": self.backend,
                     "store": False,
                     "service_tier": self.tier,
-                    "reasoning": {"effort": "none"},
+                    "reasoning": {"effort": "low" if "astra" in self.backend else "none"},
                     "instructions": LOOKER,
                     "prompt_cache_key": "buddy-look",
-                    "max_output_tokens": 200,
+                    "max_output_tokens": 1500 if "astra" in self.backend else 200,
                     "input": [{"role": "user", "content": content}],
                     "text": {
                         "format": {

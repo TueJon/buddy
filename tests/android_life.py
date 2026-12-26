@@ -356,7 +356,7 @@ def learn(serials, out, tries, name):
         for number in range(1, tries + 1):
             text = f"Guide:\n{guide or '(empty)'}\n\nProtocols:\n" + "\n\n".join(map(protocol, rows))
             text += "".join(f"\n\nThis guide did not help:\n{old}" for old in failed)
-            lesson = pairs[0][1].ask((PLANNING, TIER, TEACHER), [{"type": "text", "text": text}], LESSON)
+            lesson = pairs[0][1].ask((PLANNING, TIER, TEACHER, "low"), [{"type": "text", "text": text}], LESSON)
             print(f"try {number}: {lesson['why']}\n{lesson['guide']}", flush=True)
             fresh = trials(TRAIN, 0, lesson["guide"], f"{name}-train{number}")
             now = score(fresh)

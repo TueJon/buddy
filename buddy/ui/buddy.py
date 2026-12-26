@@ -167,7 +167,7 @@ class Buddy(GObject.Object):
         s = self.settings
         options = {
             name: s[name]
-            for name in ("provider", "planner", "listener", "picture", "language", "seconds", "pick", "keys", "microphone", "keywords", "history", "debug", "tuning")
+            for name in ("provider", "planner", "models", "efforts", "listener", "picture", "language", "seconds", "pick", "keys", "microphone", "keywords", "history", "debug", "tuning")
         }
         if self.demo:
             options["demo"] = True

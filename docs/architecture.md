@@ -36,6 +36,12 @@ flowchart TB
 
 The application never sees sound or pictures. The key is only in the environment of the service, and the worker does not get it.
 
+## Which model, and all the numbers
+
+`PLANNERS` in `providers/__init__.py` lists the models and efforts for each way to the planner. `brain` turns the settings into one choice and falls back to the first entry for anything that is not listed.
+
+`tuning.py` is the table of all waits, limits and sizes. The app shows it under Preferences, Values. A knob for the adapter or the engine can be changed there and counts from the next session on. The others are read from the code that uses them. Each session writes the values and the model it used into its log.
+
 ## The question before a final step
 
 Buddy does what the user asks to the end: it runs commands, sends, saves and publishes. Only three kinds of steps wait for a yes, given with the mouse or in words: deleting, buying and signing something binding. The planner flags them, but not all of them. So `eager.js` judges every step itself:
@@ -50,6 +56,10 @@ Buddy does what the user asks to the end: it runs commands, sends, saves and pub
 Enter after typed text waits for the pause at the end of the sentence (`submits`), because half a sentence can be half a command. The text itself is typed at once.
 
 Only the planner's own words tell the program what is on a control. A harmless label that was misread with full confidence is therefore not noticed.
+
+## The end of a session
+
+`engine.js` owns the end. `{"do":"extend","seconds":N}` moves it, and the event `limit` tells the app the time that is left. OpenAI closes a voice connection when its own limit is reached. `renew` in `eager.js` then opens a new one and keeps the conversation. This is tested against a simulated connection only.
 
 ## The session service
 
@@ -66,6 +76,8 @@ Only the planner's own words tell the program what is on a control. A harmless l
 **The keyboard belongs to the app Buddy types into.** The window takes it only for a click into its field or with Ctrl+Alt+Tab, never while an input of Buddy is running, and gives it back after sending, with Escape or after 25 seconds without a key. While it has the keyboard, `Typing` makes the service hold back new input. Buddy then plans again with the new words. Dragging asks for the pointer instead of grabbing it, because a grab would take the keyboard away too.
 
 **It cannot answer itself.** Typed text and Yes or No go through the service, which refuses them while Buddy uses the pointer and keyboard and for a second after. The window then says so and puts the text back into the field.
+
+**The glow marks a look of the planner.** The service reports the monitors of each picture with `look`, and the extension lights their edges for a moment. With a spoken voice the voice model gets the video all the time, which the glow does not show. The outermost 4 logical pixels of every monitor are painted grey in all pictures, so no model sees the glow and it never counts as a change.
 
 The ripple at a click lasts 180 ms, because the engine waits until the screen rests before it looks again.
 

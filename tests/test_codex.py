@@ -51,7 +51,7 @@ class CodexPlan(unittest.TestCase):
         self.plan = codex.Codex()
         self.addCleanup(self.plan.close)
         self.plan.open()
-        self.role = ("model", "priority", "instructions")
+        self.role = ("model", "priority", "instructions", "low")
 
     def ask(self, text="hello"):
         return self.plan.ask(self.role, [{"type": "text", "text": text}], {})

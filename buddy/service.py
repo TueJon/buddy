@@ -52,11 +52,12 @@ CHECKS = {"check": 0.0045, "api": 0.15, "codex": 0.0, "off": 0.0}
 
 def models(options):
     """What each part of a session with these options uses: role, model and access."""
-    from .providers import CHECKING, LISTENING, PLANNING, RECOGNIZING, SPEAKING
+    from .providers import CHECKING, LISTENING, RECOGNIZING, SPEAKING, brain
 
     voice = options.get("provider") == "eager"
     used = [("voice", SPEAKING, "api") if voice else ("recognition", RECOGNIZING, "api")]
-    used.append(("planner", PLANNING, options.get("planner")))
+    way, model, _effort = brain(options)
+    used.append(("planner", model, way))
     listener = options.get("listener")
     if listener != "off":
         model = CHECKING if listener == "check" else LISTENING
@@ -223,7 +224,7 @@ def explain(error, name=""):
 async def session(options, write, commands):
     from .debug import Trace, watch
     from .local import configuration, worker_command
-    from .providers import PICTURE, Eager
+    from .providers import PICTURE, Eager, brain
     from .report import build
     from .rtc import run
 
@@ -236,9 +237,12 @@ async def session(options, write, commands):
             if channels:
                 raise
     feed = Feed(write, recorder, channels)
+    way, model, effort = brain(options)
     provider = Eager(
+        backend=model,
+        effort=effort,
         voice=options.get("provider") == "eager",
-        planner=options.get("planner", "codex"),
+        planner=way,
         listener=options.get("listener", "check"),
         language=options.get("language", "en"),
         hint=OVERLAY,
@@ -248,6 +252,7 @@ async def session(options, write, commands):
     )
     if recorder:
         recorder.event("tuning", provider.tuning)
+        recorder.event("planner", {"through": way, "model": model, "effort": effort})
     if sharp := getattr(provider, "sharp", None):
         sharp.hide(options.get("overlay"))
     provider.tell = feed.tell

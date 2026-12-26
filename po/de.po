@@ -490,23 +490,14 @@ msgstr "Schlüssel aus dem Schlüsselbund entfernen"
 msgid "Access"
 msgstr "Zugang"
 
-msgid "Decides clicks and text"
-msgstr "Entscheidet Klicks und Text"
-
 msgid "ChatGPT plan, through Codex"
 msgstr "ChatGPT-Abo über Codex"
-
-msgid "OpenAI API, about $0.30 per minute"
-msgstr "OpenAI-API, etwa 0,30 $ pro Minute"
 
 msgid "Codex is signed in"
 msgstr "Codex ist angemeldet"
 
 msgid "Codex is not signed in. Run “codex login” in a terminal."
 msgstr "Codex ist nicht angemeldet. Führ „codex login“ in einem Terminal aus."
-
-msgid "Intelligence"
-msgstr "Intelligenz"
 
 msgid "Picture of the screens"
 msgstr "Bild der Bildschirme"
@@ -1071,3 +1062,33 @@ msgstr "{n} Stunden mehr"
 
 msgid "{n} minutes more"
 msgstr "{n} Minuten mehr"
+
+msgid "Decides clicks and text. Another model or more thinking counts from the next session on."
+msgstr "Entscheidet Klicks und Text. Ein anderes Modell oder mehr Denken gilt ab der nächsten Sitzung."
+
+msgid "None, fastest"
+msgstr "Keins, am schnellsten"
+
+msgid "Low"
+msgstr "Wenig"
+
+msgid "Medium"
+msgstr "Mittel"
+
+msgid "High, slow"
+msgstr "Viel, langsam"
+
+msgid "Runs through"
+msgstr "Läuft über"
+
+msgid "Model"
+msgstr "Modell"
+
+msgid "Thinking"
+msgstr "Nachdenken"
+
+msgid "About ${cost} per minute with {model}"
+msgstr "Mit {model} etwa ${cost} pro Minute"
+
+msgid "Seeing and hearing"
+msgstr "Sehen und Hören"

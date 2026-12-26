@@ -2,6 +2,7 @@
 
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
+from ..providers import PLANNERS, PLANNING, brain
 from ..service import models, rate
 from . import history, secrets, shortcut
 from .details import values_page
@@ -21,6 +22,55 @@ def switch(settings, name, title, subtitle="", changed=None):
 
     row.connect("notify::active", store)
     return row
+
+
+class PlannerGroup(Adw.PreferencesGroup):
+    """Who decides the next click: the way to it, its model and how much it thinks."""
+
+    WAYS = {"codex": _("ChatGPT plan, through Codex"), "api": _("OpenAI API")}
+    THINKS = {
+        "none": _("None, fastest"), "low": _("Low"), "medium": _("Medium"), "high": _("High, slow"),
+    }
+
+    def __init__(self, settings, changed):
+        super().__init__(title=_("Planner"), description=_("Decides clicks and text. Another model or more thinking counts from the next session on."))
+        self.settings, self.changed, self.rows = settings, changed, []
+        self.ready = ""
+        self.way = combo(settings, "planner", _("Runs through"), list(self.WAYS.items()), changed=lambda _v: self.refill())
+        self.add(self.way)
+        self.refill()
+
+    def refill(self):
+        for row in self.rows:
+            self.remove(row)
+        way, model, effort = brain(self.settings)
+        access = PLANNERS[way]
+        self.rows = [
+            self.choice("models", way, _("Model"), [(m, m) for m in access.models], model),
+            self.choice("efforts", way, _("Thinking"), [(e, self.THINKS[e]) for e in access.efforts], effort),
+        ]
+        for row in self.rows:
+            self.add(row)
+        self.way.set_subtitle(
+            self.ready if way == "codex" else _("About ${cost} per minute with {model}").format(cost="0.30", model=PLANNING))
+        self.changed()
+
+    def choice(self, name, way, title, choices, now):
+        values = [value for value, _text in choices]
+        row = Adw.ComboRow(title=title, model=Gtk.StringList.new([text for _value, text in choices]))
+        row.set_selected(values.index(now))
+
+        def store(*_args):
+            self.settings.put(name, {**self.settings[name], way: values[row.get_selected()]})
+            self.changed()
+
+        row.connect("notify::selected", store)
+        return row
+
+    def signed_in(self, ok):
+        self.ready = _("Codex is signed in") if ok else _("Codex is not signed in. Run “codex login” in a terminal.")
+        if brain(self.settings)[0] == "codex":
+            self.way.set_subtitle(self.ready)
 
 
 class ModelGroup(Adw.PreferencesGroup):
@@ -129,13 +179,11 @@ class Preferences(Adw.PreferencesDialog):
         self.show_key()
         page.add(self.group(_("Access"), self.key_state, self.key))
 
-        self.plan = combo(s, "planner", _("Decides clicks and text"), [
-            ("codex", _("ChatGPT plan, through Codex")), ("api", _("OpenAI API, about $0.30 per minute"))],
-            changed=self.models.refresh)
-        background(codex_ready, lambda ok: self.plan.set_subtitle(
-            _("Codex is signed in") if ok else _("Codex is not signed in. Run “codex login” in a terminal.")))
+        self.plan = PlannerGroup(s, self.models.refresh)
+        background(codex_ready, self.plan.signed_in)
+        page.add(self.plan)
         page.add(self.group(
-            _("Intelligence"), self.plan,
+            _("Seeing and hearing"),
             combo(s, "picture", _("Picture of the screens"), [
                 ("sharp", _("One sharp picture per screen")), ("overview", _("One small picture of all screens"))],
                 _("Sharp pictures need the ChatGPT plan")),

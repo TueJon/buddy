@@ -330,6 +330,8 @@ def values(events):
     if not used:
         return ""
     rows = ""
+    if who := next((e["data"] for e in events if e["kind"] == "planner"), None):
+        rows += f"<tr><td>{escape(_('Planner'))}</td><td>{escape(who['model'])}, {escape(who['effort'])}</td><td class=dim>{escape(who['through'])}</td></tr>"
     for name, value in used.items():
         if knob := KNOBS.get(name):
             changed = "" if value == knob.value else f" ({_('normally {value}').format(value=f'{knob.value:g}')})"

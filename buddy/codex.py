@@ -167,9 +167,9 @@ class Codex:
             threading.Thread(target=server.close, daemon=True).start()
 
     def thread(self, role):
-        model, tier, instructions = role
+        model, tier, instructions, effort = role
         # What it was shown so far, for callers that send only news.
-        thread = {"server": self.place(), "used": 0, "seen": {}}
+        thread = {"server": self.place(), "used": 0, "seen": {}, "effort": effort}
         try:
             thread["id"] = self.begin(thread["server"], model, tier, instructions)
         except BaseException:
@@ -205,7 +205,7 @@ class Codex:
                 "turn/start",
                 {
                     "threadId": thread["id"],
-                    "effort": "low",
+                    "effort": thread["effort"],
                     "outputSchema": schema,
                     "input": content,
                 },

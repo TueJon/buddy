@@ -37,6 +37,8 @@ DEFAULTS = {
     "language": spoken(),
     "provider": "silent",
     "planner": "codex",
+    "models": {},
+    "efforts": {},
     "listener": "check",
     "picture": "overview",
     "seconds": 1800,
