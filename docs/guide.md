@@ -25,7 +25,7 @@ You can go on using the computer. Buddy waits while you type into its floating w
 
 - **Say the goal and the place:** “In the browser, open the second result.”
 - **Correct it at once:** “No, the one on the left.” You do not have to wait for the end of a step.
-- **Say Enter when you want it.** Buddy types without sending. “Press enter”, “send it” or “search” allow it. Only the app launcher, the address bar and the search of a page need no such word.
+- **Say when you do not want Enter.** Buddy runs the command and sends the message as soon as you pause. “Only type it” or “I will send it” keeps it in the field. It asks only before it deletes, buys or signs. Answer with the button or a clear yes.
 - **Teach it names.** Add people, projects and products under Preferences, Account, Vocabulary.
 
 ## Settings

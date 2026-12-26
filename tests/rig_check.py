@@ -138,7 +138,7 @@ def session():
     shot("overlay")
     until("a question waits", lambda: "buddy-yes" in overlay())
     time.sleep(1)
-    assert status()["question"]["lock"] == "reaches_people"
+    assert status()["question"]["lock"] == "deletes"
     shot("question")
     tap(overlay()["buddy-yes"])
     until("a click on Yes answers it", lambda: not status()["question"])

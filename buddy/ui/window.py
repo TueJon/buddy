@@ -300,7 +300,7 @@ class Window(Adw.ApplicationWindow):
         lock = buddy.question and buddy.question.get("lock")
         if lock:
             self.question_text.set_text({
-                "deletes": _("May I delete this?"), "reaches_people": _("May I send this?"),
+                "deletes": _("May I delete this?"),
                 "approves": _("May I confirm this?"), "buys": _("May I buy this?"),
             }.get(lock, _("May I do this?")))
         self.question.set_reveal_child(bool(lock))

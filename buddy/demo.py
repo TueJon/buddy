@@ -35,8 +35,10 @@ SCRIPT = {
         ("act", "Write the message", [
             {"kind": "type", "text": "Shall we meet at the Lower Belvedere at two?"}
         ]),
-        ("say", "Send “Shall we meet at the Lower Belvedere at two?” to Anna?", "reaches_people"),
         ("act", "Send the message", [{"kind": "key", "text": "enter"}]),
+        ("heard", " and delete the old note about it"),
+        ("say", "Delete the note “Belvedere, maybe Sunday”?", "deletes"),
+        ("act", "Delete the note", [{"kind": "key", "text": "delete"}]),
     ],
     "de": [
         ("heard", "Öffne den Browser und such die Öffnungszeiten vom Belvedere"),
@@ -62,8 +64,10 @@ SCRIPT = {
         ("act", "Nachricht schreiben", [
             {"kind": "type", "text": "Treffen wir uns um zwei beim Unteren Belvedere?"}
         ]),
-        ("say", "„Treffen wir uns um zwei beim Unteren Belvedere?“ an Anna schicken?", "reaches_people"),
         ("act", "Nachricht abschicken", [{"kind": "key", "text": "enter"}]),
+        ("heard", " und lösch die alte Notiz dazu"),
+        ("say", "Die Notiz „Belvedere, vielleicht Sonntag“ löschen?", "deletes"),
+        ("act", "Notiz löschen", [{"kind": "key", "text": "delete"}]),
     ],
 }
 

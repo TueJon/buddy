@@ -247,9 +247,6 @@ msgstr "Ich höre dich nicht. Ist das Mikrofon an?"
 msgid "May I delete this?"
 msgstr "Darf ich das löschen?"
 
-msgid "May I send this?"
-msgstr "Darf ich das abschicken?"
-
 msgid "May I confirm this?"
 msgstr "Darf ich das bestätigen?"
 

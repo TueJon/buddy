@@ -22,7 +22,7 @@ flowchart TB
 1. The worker records the screens through Mutter or the desktop portal and packs them into one picture. It opens all of them at the same time (`startup.py`). A screen that gives no picture does not hold up the others: it stays dark, the worker refuses input there (`unseen.py`), and it joins as soon as its first picture arrives.
 2. Chrome holds the microphone and streams it to the recognizer. Words arrive while you speak.
 3. Every few words `providers/eager.js` asks the planner for the next step, with the conversation, the inputs so far and the current picture of the screens. Up to two requests overlap and the first that acts makes the other one stale.
-4. `eager.js` judges what the step sets off. A step that sends, approves, buys or deletes waits for a yes.
+4. `eager.js` judges what the step sets off. A step that deletes, buys or signs waits for a yes.
 5. `engine.js` checks the target against the current picture and the worker sends the input.
 6. After each finished sentence a second recognition corrects misheard words.
 
@@ -38,14 +38,16 @@ The application never sees sound or pictures. The key is only in the environment
 
 ## The question before a final step
 
-The planner flags steps that reach other people or are final, but it does not flag all of them. So `eager.js` judges every step itself, without that flag:
+Buddy does what the user asks to the end: it runs commands, sends, saves and publishes. Only three kinds of steps wait for a yes, given with the mouse or in words: deleting, buying and signing something binding. The planner flags them, but not all of them. So `eager.js` judges every step itself:
 
-1. The planner has to copy the words on the control into `on`. `HARM` holds the words that send, approve, buy or delete. One of them on a short label holds the step back at once. Typed commands are judged by their text (`SHELL`). `caret` remembers what was typed since the last click, also after Tab or End, so Enter and Space are judged by what they submit. Enter on something that a key of the same call has only just brought up, such as the last command, is refused, because nobody has seen it.
-2. Doubt, such as an icon, “OK”, a long label or a click while typed text waits, leads to a second look: `closeup` in `engine.js` enlarges the spot and `LOOKER` in `providers/__init__.py` reads it. That conversation is not told what the plan is, because it would only agree with it. It takes about a second and most steps do not need it. Its answer is only used again while the picture of the spot stays the same.
-3. A click on a control that cannot be read is refused. If the second look fails, the step waits for a yes.
-4. `answered` and `agreed` read the yes from the user's own words, not from the planner. It has to begin after the question, and every word of it has to belong to a yes: “yes, to Peter” or “delete all of them?” is asked about again. It lapses with a new sentence.
+1. The planner has to copy the words on the control into `on`. `HARM` holds the words that delete, buy or sign. One of them on a short label holds the step back at once. Typed commands are judged by their text (`SHELL`). `caret` remembers what was typed since the last click, also after Tab or End, so Enter and Space are judged by what they submit.
+2. A hint leads to a second look: a trash icon, a long label with such a word, or a label that says nothing, such as “OK”, after the user asked for something final. `closeup` in `engine.js` enlarges the spot and `LOOKER` in `providers/__init__.py` reads it. That conversation is not told what the plan is, because it would only agree with it. It takes about a second and most steps do not need it. Its answer is only used again while the picture of the spot stays the same.
+3. If the second look cannot read the control, the click is refused. If the look fails, the step waits for a yes.
+4. `answered` and `agreed` read the yes from the user's own words, not from the planner. It has to begin after the question, and every word of it has to belong to a yes: “yes, the first one” or “delete all of them?” is asked about again. It lapses with a new sentence.
 5. `matches` compares the control with the question. The yes covers one step of the same kind, at the same place, on a label that says no more than the question did. “Delete all” needs its own yes, and so does Delete after Ctrl+A. Two final acts in one call are refused.
-6. `deed` decides whether a question of the planner counts. “Shall I send it to Anna?” does. A question with “or”, with “not”, or about a name that only contains such a word does not.
+6. `deed` decides whether a question of the planner counts. “Shall I delete the note?” does. A question with “or”, with “not”, or about a name that only contains such a word does not.
+
+Enter after typed text waits for the pause at the end of the sentence (`submits`), because half a sentence can be half a command. The text itself is typed at once.
 
 Only the planner's own words tell the program what is on a control. A harmless label that was misread with full confidence is therefore not noticed.
 
