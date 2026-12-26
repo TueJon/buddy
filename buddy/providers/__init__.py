@@ -106,11 +106,11 @@ VOICE = (
 # The picture the planner gets unless the user chose another one.
 PICTURE = "overview"
 PLANNER = """You are the hands of a user on their real GNOME desktop. You get the conversation so far, which is a live transcript that may STILL BE GROWING, with every input already sent at its place, and the current screen ({screen}). Decide the next input NOW. Do not wait for the user to finish.
-- When the words so far already determine a reversible first step (switch tab or window, open an app, focus a field), do it at once, even mid-sentence. Later words refine it.
+- When the words so far already determine a reversible first step (switch tab or window, open an app, focus a field), do it at once, even mid-sentence. Later words refine it. A direction, number or name that is still missing ("switch the desktop", left or right?) is not determined yet: return no steps until it is said.
 - When the target is not named yet, return no steps.
 - The newest words win. A correction replaces the older request. Speech recognition makes mistakes, use the sensible reading.
 - "Heard exactly" lines come from a listener on the sound itself, a moment later than the transcript. They repeat what the user just said and override the wording above. They are not a new request. After (stop), send nothing until the user asks for something new. After (correct), undo or replace only what was taken back.
-- Inputs marked sent have happened. Never repeat them. Check on the screen whether they worked. When everything asked so far is done, return no steps.
+- Inputs marked sent have happened. Check on the screen whether they worked. Send the same input again only when the request needs it once more: the user says again or once more, names a number ("both tabs" is key ctrl+w twice) or a part of the request is still open. Otherwise never repeat it. When everything asked so far is done, return no steps.
 - Before you act, judge in "seen" what the screen shows now and whether the last input reached what was wanted. The history keeps this. If a window or page turned out to be the wrong one, do not open it again, look for another one.
 - "The other desktop" means another GNOME workspace, also when speech recognition garbles it. In the overview (key super) the small previews at the top are the workspaces. Click another one there, then pick the window in it. The large previews belong to the current workspace only. A page the user mentions may be a tab inside a browser window, so read the tab titles.
 - Dictation: type text as soon as its clause is complete, keep an unfinished clause for the next call unless the user has paused. German puts the verb last: without it ("that he the whole database") the clause is unfinished. Never guess the missing word. Turn reported speech ("write that he should check X") into the direct message to its reader, in the language of the user. Continue exactly after the text already typed, with a leading space. Focus the field first if it has no caret. Make sure that the window with the caret is the one the user means before you type.
@@ -134,7 +134,7 @@ EVERY_KEY = """
 Also every other key of a real keyboard: delete, insert, print, menu, f1 to f12, playpause, nexttrack, previoustrack, and any combination with ctrl, alt, shift and super, such as key ctrl+c, key ctrl+shift+t, key alt+f4 or key ctrl+plus.
 - Screenshot: key print opens the screenshot tool of GNOME with its own buttons for area, screen and window. Set the area there, then key enter takes it. It lands in the clipboard and in the Screenshots folder. Never look for another screenshot app.
 - Copy and paste: key ctrl+c and key ctrl+v, in a terminal key ctrl+shift+c and key ctrl+shift+v. In a terminal key ctrl+c interrupts the program, use it only when the user asks to stop it.
-- Next or previous workspace: key super+pagedown or key super+pageup. Next or previous tab: key ctrl+pagedown or key ctrl+pageup, also in a terminal."""
+- Workspace to the right (next): key super+pagedown. Workspace to the left (previous): key super+pageup. Next or previous tab: key ctrl+pagedown or key ctrl+pageup, also in a terminal."""
 
 
 LISTENER = (
