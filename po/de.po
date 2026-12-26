@@ -1095,3 +1095,30 @@ msgstr "Sehen und Hören"
 
 msgid "Time another model answers after the ChatGPT plan refused the chosen one"
 msgstr "So lange antwortet ein anderes Modell, nachdem das ChatGPT-Abo das gewählte abgewiesen hat"
+
+msgid "Wait for “Hey Buddy” without a window"
+msgstr "Ohne Fenster auf „Hey Buddy“ warten"
+
+msgid "Listen for “Hey Buddy”"
+msgstr "Auf „Hey Buddy“ hören"
+
+msgid "Starts a session by voice. The microphone stays on, and until Buddy hears its name the sound never leaves this computer."
+msgstr "Startet eine Sitzung per Zuruf. Das Mikrofon bleibt an. Bis Buddy seinen Namen hört, verlässt kein Ton diesen Computer."
+
+msgid "Reacts"
+msgstr "Reagiert"
+
+msgid "Only when it is sure"
+msgstr "Nur wenn es sicher ist"
+
+msgid "Normally"
+msgstr "Normal"
+
+msgid "Easily"
+msgstr "Leicht"
+
+msgid "Easily also means that it starts by mistake more often"
+msgstr "Leicht heißt auch, dass es öfter versehentlich startet"
+
+msgid "Needs the package python3-onnxruntime"
+msgstr "Braucht das Paket python3-onnxruntime"

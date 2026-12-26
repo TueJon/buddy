@@ -18,7 +18,7 @@ refresh_icons() {
 say() { printf '\033[1;34m•\033[0m %s\n' "$*"; }
 
 if [ "${1:-}" = --remove ]; then
-  rm -f "$DATA/applications/$ID.desktop" "$DATA/icons/hicolor/scalable/apps/$ID.svg" "$DATA/icons/hicolor/symbolic/apps/$ID-symbolic.svg" "$START"
+  rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/$ID.desktop" "$DATA/applications/$ID.desktop" "$DATA/icons/hicolor/scalable/apps/$ID.svg" "$DATA/icons/hicolor/symbolic/apps/$ID-symbolic.svg" "$START"
   rm -rf "${DATA:?}/gnome-shell/extensions/$EXT"
   refresh_icons
   [ "$(readlink "$LINK" 2>/dev/null)" = "$START" ] && rm "$LINK"
@@ -42,10 +42,10 @@ fi
 
 say "Preparing the engine"
 if command -v uv >/dev/null; then
-  (cd "$ROOT" && uv sync --quiet --extra guest)
+  (cd "$ROOT" && uv sync --quiet --extra guest --extra wake)
 else
   [ -x "$ROOT/.venv/bin/python" ] || /usr/bin/python3 -m venv "$ROOT/.venv" || { echo "Please install python3-venv." >&2; exit 1; }
-  "$ROOT/.venv/bin/pip" install --quiet -e "$ROOT[guest]"
+  "$ROOT/.venv/bin/pip" install --quiet -e "$ROOT[guest,wake]"
 fi
 
 say "Adding the app, its icon and the live overlay"

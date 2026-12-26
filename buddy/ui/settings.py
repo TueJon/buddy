@@ -54,6 +54,8 @@ DEFAULTS = {
     "places": {},
     "glow": True,
     "tuning": {},
+    "wake": False,
+    "wake_level": "normal",
     "shortcut": "<Super><Alt>space",
 }
 

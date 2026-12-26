@@ -4,7 +4,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
 from ..providers import PLANNERS, PLANNING, brain
 from ..service import models, rate
-from . import history, secrets, shortcut
+from . import history, secrets, shortcut, wake
 from .details import values_page
 from .i18n import _
 from .settings import codex_ready
@@ -126,7 +126,8 @@ class Preferences(Adw.PreferencesDialog):
         self.add(self.thinking())
         self.add(self.privacy())
         self.add(values_page(self.settings))
-        self.connect("closed", lambda *_: window.refresh())
+        # Another microphone counts for the wake word too.
+        self.connect("closed", lambda *_: (window.refresh(), app.wait_for_word()))
 
     @staticmethod
     def group(title, *rows, description=""):
@@ -155,18 +156,36 @@ class Preferences(Adw.PreferencesDialog):
             switch(s, "keys", _("Use the whole keyboard"), _("All keys and combinations, such as Print or Ctrl+C. Off: only a short list")),
             switch(s, "step_aside", _("Step aside"), _("Minimise this window during a session when the floating window is shown")),
         ))
-        self.keys = Adw.ActionRow(title=_("Start and stop"), subtitle=_("Works everywhere on the desktop"), activatable=True)
+        self.keys = Adw.ActionRow(title=_("Shortcut"), subtitle=_("Works everywhere on the desktop"), activatable=True)
         self.keys.connect("activated", lambda *_: self.capture())
         self.keys_box = Adw.Bin(valign=Gtk.Align.CENTER, child=keycaps(s["shortcut"]))
         self.keys.add_suffix(self.keys_box)
         self.keys.add_suffix(icon_button("edit-clear-symbolic", _("Remove the shortcut"), lambda: self.bind(""), "flat"))
-        page.add(self.group(_("Shortcut"), self.keys))
+        page.add(self.group(_("Start and stop"), self.keys, *self.word()))
         overlay = switch(s, "overlay", _("Floating window"), self.app.overlay_hint(), self.app.publish)
         messages = switch(s, "messages", _("Grow for messages"), _("Shows answers and warnings in full. Questions always appear."), self.app.publish)
         overlay.bind_property("active", messages, "sensitive", GObject.BindingFlags.SYNC_CREATE)
         glow = switch(s, "glow", _("Glow when Buddy looks"), _("The edge of every screen Buddy gets a picture of lights up for a moment"), self.app.publish)
         page.add(self.group(_("On the desktop"), overlay, messages, glow))
         return page
+
+    def word(self):
+        """The wake word: the switch and how easily it answers."""
+        s = self.settings
+        text = _("Starts a session by voice. The microphone stays on, and until Buddy hears its name the sound never leaves this computer.")
+        row = switch(s, "wake", _("Listen for “Hey Buddy”"), text, self.app.set_wake)
+        level = combo(s, "wake_level", _("Reacts"), [
+            ("careful", _("Only when it is sure")), ("normal", _("Normally")), ("eager", _("Easily"))],
+            _("Easily also means that it starts by mistake more often"), lambda _v: self.app.wait_for_word())
+        row.bind_property("active", level, "sensitive", GObject.BindingFlags.SYNC_CREATE)
+
+        def checked(ready):
+            row.set_sensitive(ready or s["wake"])
+            if not ready:
+                row.set_subtitle(_("Needs the package python3-onnxruntime"))
+
+        background(wake.ready, checked)
+        return row, level
 
     def thinking(self):
         s = self.settings

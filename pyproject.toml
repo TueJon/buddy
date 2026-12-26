@@ -15,14 +15,16 @@ requires-python = ">=3.11"
 [project.optional-dependencies]
 bridge = ["mcp==1.30.0"]
 guest = ["playwright==1.66.1"]
+wake = ["numpy>=2", "onnxruntime>=1.23"]
 
 [project.scripts]
 buddy-terminal = "buddy.session:main"
 
 [tool.setuptools]
-packages = ["buddy", "buddy.providers", "buddy.ui"]
+packages = ["buddy", "buddy.providers", "buddy.ui", "buddy.wake"]
 
 [tool.setuptools.package-data]
 buddy = ["call.js", "debug.js", "engine.js", "speech.js"]
 "buddy.providers" = ["*.js"]
 "buddy.ui" = ["*.css"]
+"buddy.wake" = ["*.onnx", "NOTICE"]

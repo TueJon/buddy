@@ -19,12 +19,15 @@ from .buddy import MORE, Buddy, longer, unseen
 # All pages load at the start, so an update under a running app never mixes old and new code.
 from .preferences import Preferences, model_dialog
 from .settings import ROOT, Settings
+from .wake import Wake, autostart
 from .welcome import Welcome
 from .widgets import outcome
 from .window import STAGES, Window
 
 EXTENSION = "buddy@jonastuechler.at"
 STEPS = 12
+# A session that the wake word started ends when nobody says anything, in seconds.
+ALONE = 20
 
 
 def shorten(text, limit=400):
@@ -58,12 +61,14 @@ class Application(Adw.Application):
         for name, text in (
             ("toggle", _("Start or stop a session")),
             ("stop", _("Stop the session")),
+            ("background", _("Wait for “Hey Buddy” without a window")),
             ("demo", _("Show a scripted session that controls nothing")),
             ("version", _("Show the version")),
         ):
             self.add_main_option(name, 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE, text, None)
-        self.window = self.buddy = self.details = None
-        self.held = False
+        self.window = self.buddy = self.details = self.wake = None
+        self.alone = 0
+        self.held = self.waiting = self.called = False
         self.greeted = 0
 
     def do_handle_local_options(self, options):
@@ -101,8 +106,12 @@ class Application(Adw.Application):
         self.buddy.connect("click", lambda *_: self.signal("Click", None))
         self.buddy.connect("look", self.on_look)
         self.buddy.connect("ended", self.on_ended)
+        self.wake = Wake(self.settings)
+        self.wake.connect("woken", lambda *_: self.on_woken())
         if not self.buddy.demo and self.settings["welcomed"]:
             self.bind_shortcut()
+            self.wake.watch_lock(self.get_dbus_connection())
+            self.wait_for_word()
 
     def do_dbus_register(self, connection, path):
         if not Adw.Application.do_dbus_register(self, connection, path):
@@ -113,7 +122,10 @@ class Application(Adw.Application):
 
     def do_command_line(self, line):
         options = line.get_options_dict()
-        if options.contains("stop"):
+        if options.contains("background"):
+            # Without the wake word there is nothing to wait for, and the app ends again.
+            self.wait_for_word()
+        elif options.contains("stop"):
             self.buddy.stop()
         elif options.contains("toggle") and self.settings["welcomed"]:
             self.buddy.toggle()
@@ -130,6 +142,7 @@ class Application(Adw.Application):
             self.window.connect("close-request", self.on_close)
             if not self.settings["welcomed"]:
                 self.show_welcome()
+        self.wait_for_word()
         self.window.present()
 
     def on_close(self, window):
@@ -137,12 +150,44 @@ class Application(Adw.Application):
         return False
 
     def leave(self):
+        self.wait_for_word(False)
         self.buddy.stop()
         if self.window:
             self.window.close()
 
+    # Wake word ---------------------------------------------------------------
+    def wait_for_word(self, on=True):
+        """Listen for “Hey Buddy” if the user wants it. The app then stays without a window."""
+        on = on and not self.buddy.demo and self.settings["welcomed"] and self.settings["wake"]
+        if on != self.waiting:
+            self.waiting = on
+            self.hold() if on else self.release()
+        self.wake.update(wanted=on, busy=self.buddy.busy)
+
+    def set_wake(self):
+        """The switch in the preferences was used."""
+        autostart(self.settings["wake"], os.environ.get("BUDDY_LAUNCHER") or "buddy")
+        self.wait_for_word()
+
+    def on_woken(self):
+        if not self.buddy.busy:
+            self.called = True
+            self.buddy.start()
+            if not self.has_overlay() and self.buddy.busy:
+                self.activate()
+
+    def nobody(self):
+        """It may have been the television. Nothing said means nothing wanted."""
+        if self.called and self.buddy.state == "live" and not any(i["kind"] == "user" for i in self.buddy.items):
+            self.buddy.stop()
+        self.called, self.alone = False, 0
+        return False
+
     # Session ----------------------------------------------------------------
     def on_changed(self):
+        self.wake.update(busy=self.buddy.busy)
+        if self.called and self.buddy.state == "live" and not self.alone:
+            self.alone = GLib.timeout_add_seconds(ALONE, self.nobody)
         if self.buddy.busy and not self.held:
             self.held = True
             self.hold()
@@ -158,7 +203,11 @@ class Application(Adw.Application):
             self.signal("Look", GLib.Variant("(aai)", ([[round(v) for v in box] for box in boxes],)))
 
     def on_ended(self, buddy, reason, detail):
-        self.aside = False
+        self.aside = self.called = False
+        if self.alone:
+            GLib.source_remove(self.alone)
+            self.alone = 0
+        self.wake.update(busy=False)
         if reason:
             if reason != "timeout":
                 if self.window:

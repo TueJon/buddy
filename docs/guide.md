@@ -6,6 +6,8 @@
 
 Press <kbd>Super</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd>, or **Start** in the app. The edge of a screen lights up for a moment each time the planner gets a picture of it, and every click leaves a ripple. End the session with the same shortcut, with the red button or by saying “Stop”.
 
+If you switch on **Listen for “Hey Buddy”** under Preferences, General, you can also call it. Say the name, wait until the floating window shows that it listens, then say what you need. Buddy then starts at login and waits without a window. <kbd>Ctrl</kbd> + <kbd>Q</kbd> ends the waiting until you open Buddy again. The sound stays on your computer until the name is heard, see [Privacy](privacy.md).
+
 Three minutes before the time is up, the floating window counts down and offers 30 minutes or an hour more. If you do nothing, the session ends.
 
 You can go on using the computer. Buddy waits while you type into its floating window, but not when you move the mouse elsewhere, so leave the pointer alone while it clicks.
