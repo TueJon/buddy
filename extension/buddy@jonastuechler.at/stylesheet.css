@@ -111,5 +111,6 @@
 .buddy-contrast .buddy-entry { border-color: #ffffff; }
 .buddy-contrast.buddy-light .buddy-entry { border-color: #000000; }
 
-.buddy-glow { border: 3px solid rgba(92, 140, 255, 0.75); }
+/* At most 4px wide: that much is cut off from the pictures for the models. */
+.buddy-glow { border: 3px solid rgba(92, 140, 255, 0.6); }
 .buddy-ripple { border-radius: 99px; border: 3px solid #b48cff; background-color: rgba(180, 140, 255, 0.3); }

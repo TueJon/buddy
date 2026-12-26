@@ -15,7 +15,7 @@ gi.require_version("Gst", "1.0")
 gi.require_version("GstVideo", "1.0")
 from gi.repository import Gst, GstVideo  # noqa: E402
 
-from .pictures import contains, covering, fit, paint, same  # noqa: E402
+from .pictures import contains, covering, edges, fit, paint, same  # noqa: E402
 from .seat import taken  # noqa: E402
 
 QUALITY = 75
@@ -79,6 +79,8 @@ class Screen:
             return True
         pixels = bytearray(buffer.extract_dup(0, stride * info.height))
         paint(pixels, shape, cover)
+        for strip in edges(*shape[:2], info.width / self.tile.width):
+            paint(pixels, shape, strip)
         old = shape == self.shape and contains(cover, self.cover)
         if old and cover != self.cover:
             # What newly lies under Buddy's own window is no news, what came out from under it is.

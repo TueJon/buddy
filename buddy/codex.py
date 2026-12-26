@@ -29,6 +29,8 @@ OFF = (
 ).split()
 # Each turn stays in its thread. After this many a fresh one is cheaper and clearer.
 TURNS = 10
+# Seconds to wait for one answer.
+WAIT = 12
 # So many threads start on one server.
 THREADS = 8
 
@@ -110,7 +112,7 @@ class Server:
             number = self.serial
         box = self.waiting[number] = {"ready": threading.Event()}
         self.write({"id": number, "method": method, "params": params})
-        if not box["ready"].wait(12) or "reply" not in box:
+        if not box["ready"].wait(WAIT) or "reply" not in box:
             raise silence(box.get("error"))
         if "error" in box["reply"]:
             raise RuntimeError(str(box["reply"]["error"].get("message"))[:200])
@@ -208,7 +210,7 @@ class Codex:
                     "input": content,
                 },
             )
-            if not box["ready"].wait(12):
+            if not box["ready"].wait(WAIT):
                 raise silence(box.get("reason"))
         finally:
             del server.turns[thread["id"]]

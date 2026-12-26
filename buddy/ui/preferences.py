@@ -4,6 +4,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
 from ..service import models, rate
 from . import history, secrets, shortcut
+from .details import values_page
 from .i18n import _
 from .settings import codex_ready
 from .welcome import combo, language_row, microphone_row
@@ -74,6 +75,7 @@ class Preferences(Adw.PreferencesDialog):
         self.add(self.general())
         self.add(self.thinking())
         self.add(self.privacy())
+        self.add(values_page(self.settings))
         self.connect("closed", lambda *_: window.refresh())
 
     @staticmethod
@@ -97,7 +99,9 @@ class Preferences(Adw.PreferencesDialog):
             combo(s, "pick", _("Screens"), [(False, _("Share all")), (True, _("Let GNOME ask"))],
                   _("With fewer screens Buddy reads small text better")),
             combo(s, "seconds", _("End after"), [
-                (300, _("5 minutes")), (600, _("10 minutes")), (1800, _("30 minutes")), (3600, _("1 hour")), (0, _("Until stopped"))]),
+                (300, _("5 minutes")), (600, _("10 minutes")), (1800, _("30 minutes")), (3600, _("1 hour")),
+                (7200, _("2 hours")), (14400, _("4 hours")), (0, _("Until stopped"))],
+                  _("Three minutes before the end Buddy offers more time")),
             switch(s, "keys", _("Use the whole keyboard"), _("All keys and combinations, such as Print or Ctrl+C. Off: only a short list")),
             switch(s, "step_aside", _("Step aside"), _("Minimise this window during a session when the floating window is shown")),
         ))
@@ -110,7 +114,7 @@ class Preferences(Adw.PreferencesDialog):
         overlay = switch(s, "overlay", _("Floating window"), self.app.overlay_hint(), self.app.publish)
         messages = switch(s, "messages", _("Grow for messages"), _("Shows answers and warnings in full. Questions always appear."), self.app.publish)
         overlay.bind_property("active", messages, "sensitive", GObject.BindingFlags.SYNC_CREATE)
-        glow = switch(s, "glow", _("Glow at the screen edge"), _("Shows that Buddy has the pointer and keyboard"), self.app.publish)
+        glow = switch(s, "glow", _("Glow when Buddy looks"), _("The edge of every screen Buddy gets a picture of lights up for a moment"), self.app.publish)
         page.add(self.group(_("On the desktop"), overlay, messages, glow))
         return page
 

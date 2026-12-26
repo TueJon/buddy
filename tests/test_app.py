@@ -115,7 +115,7 @@ class Events(unittest.TestCase):
             page = report.build(trace.path)
             self.assertEqual(page.stat().st_mode & 0o777, 0o600)
             self.assertNotIn("<b>open</b>", page.read_text())
-            for part in ("models/plan1.jpg", "click 1 2", "Heard live", "ZeroDivisionError"):
+            for part in ("models/plan1.jpg", "click 1 2", "open", "ZeroDivisionError"):
                 self.assertIn(part, page.read_text())
 
     def test_debug_mode_keeps_every_monitor_that_was_sent(self):
@@ -147,7 +147,7 @@ class Events(unittest.TestCase):
             page = report.build(trace.path).read_text()
             for picture in note["pictures"]:
                 self.assertIn(f"models/{picture['file']}", page)
-            self.assertIn("Monitor 2, 1280x720", page)
+            self.assertIn("Screen 2, 1280x720", page)
 
     def test_a_full_disk_ends_the_log_but_not_the_session(self):
         class Full:

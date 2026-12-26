@@ -51,6 +51,7 @@ DEFAULTS = {
     "messages": True,
     "places": {},
     "glow": True,
+    "tuning": {},
     "shortcut": "<Super><Alt>space",
 }
 

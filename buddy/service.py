@@ -45,6 +45,8 @@ OVERLAY = (
 PATIENCE = 60
 # Estimated dollars per minute of a session. See docs/local.md for the measurements.
 RECOGNITION, VOICE, PLANNER = 0.017, 0.07, 0.30
+# What the details window shows of each answer of the planner.
+PLAN = ("response", "ms", "speaking", "stale", "behind", "heard", "seen", "aim", "steps", "effect", "say")
 CHECKS = {"check": 0.0045, "api": 0.15, "codex": 0.0, "off": 0.0}
 
 
@@ -91,6 +93,8 @@ class Feed:
         self.page = None
         self.hands_until = 0.0
         self.aims = {}
+        # Where the monitors lie that a model gets to see now.
+        self.seen = lambda: []
 
     def media(self, name, chunk):
         if self.recorder and name in self.channels:
@@ -131,6 +135,12 @@ class Feed:
             self.write("stage", stage="screens", microphone=data.get("label"))
         elif kind == "desktop":
             self.write("stage", stage="connect", screens=len(data.get("tiles") or [1]))
+        elif kind == "ask":
+            self.write("look", boxes=self.seen())
+        elif kind == "plan":
+            self.write("plan", **{k: data.get(k) for k in PLAN})
+        elif kind == "provider.error":
+            self.write("trouble", text=str(data.get("message"))[:300])
         elif kind == "request":
             self.aims = {data.get("call"): (data.get("args") or {}).get("aim") or ""}
         elif kind == "dispatch":
@@ -234,7 +244,10 @@ async def session(options, write, commands):
         hint=OVERLAY,
         every_key=options.get("keys", True),
         picture=options.get("picture", PICTURE),
+        tuning=options.get("tuning"),
     )
+    if recorder:
+        recorder.event("tuning", provider.tuning)
     if sharp := getattr(provider, "sharp", None):
         sharp.hide(options.get("overlay"))
     provider.tell = feed.tell
@@ -271,6 +284,9 @@ async def session(options, write, commands):
     quiet = False
     missing = []
     stats = {}
+    feed.seen = lambda: [
+        list(p) for i, p in enumerate(desktop.get("places") or []) if i not in missing
+    ]
 
     def observe(state):
         nonlocal live, quiet, missing, stats
@@ -284,6 +300,7 @@ async def session(options, write, commands):
             left = state.get("deadline")
             seconds = (left - state["now"]) / 1000 if left else None
             write("live", seconds=seconds, record=str(recorder.path) if recorder else None)
+            write("look", boxes=feed.seen())
         if bool(state.get("silent")) != quiet:
             quiet = not quiet
             write("warn", code="silent" if quiet else "heard")
@@ -315,6 +332,12 @@ async def session(options, write, commands):
                 )
             elif do == "cover":
                 await page.evaluate("r => { window.covered = r; window.cover?.(r); }", mask())
+            elif do == "extend" and type(command.get("seconds")) in (int, float):
+                # At most a day more at once.
+                more = max(0, min(86400, command["seconds"]))
+                left = await page.evaluate("s => window.extend?.(s) ?? null", more)
+                if left is not None:
+                    write("limit", left=left)
             elif do == "say" and isinstance(command.get("text"), str):
                 if feed.own_input():
                     write("refused", text=command["text"][:2000])

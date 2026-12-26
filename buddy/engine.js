@@ -54,6 +54,14 @@ async (params, adapter, speech) => {
     ctx.fillStyle = "#808080";
     ctx.fillRect(...covers[index]);
   }
+  // The glow lies at the edge of a monitor. It must neither reach a model nor look like a
+  // change of the screen, so the outermost pixels stay grey.
+  function frame([x, y, w, h], place) {
+    const edge = Math.max(1, Math.ceil(4 * w / (place?.[2] || w)));
+    ctx.strokeStyle = "#808080";
+    ctx.lineWidth = edge;
+    ctx.strokeRect(x + edge / 2, y + edge / 2, w - edge, h - edge);
+  }
   window.cover = rects => tiles.forEach((_, i) => {
     if (under[i]) ctx.putImageData(under[i], covers[i][0], covers[i][1]);
     covers[i] = rects?.[i];
@@ -62,10 +70,11 @@ async (params, adapter, speech) => {
   const hidden = (x, y) => covers.some(r => r && x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]);
   const decoders = tiles.map((rect, index) => {
     const decoder = new VideoDecoder({
-      output: frame => {
-        ctx.drawImage(frame, ...rect);
-        drawn[index] = frame.timestamp;
-        frame.close();
+      output: picture => {
+        ctx.drawImage(picture, ...rect);
+        drawn[index] = picture.timestamp;
+        picture.close();
+        frame(rect, params.places?.[index]);
         hide(index);
         visible.add(index);
         if (missing.delete(index)) {
@@ -340,6 +349,19 @@ async (params, adapter, speech) => {
     const digits = match[2].split(".")[1]?.length || 0;
     return {step:`${match[1]} ${px.toFixed(digits)} ${py.toFixed(digits)}${match[4]}`, moved, why};
   }
+
+  // The end of the session, which the user can move.
+  let ending = 0;
+  function until(at) {
+    stats.deadline = at;
+    clearTimeout(ending);
+    ending = setTimeout(() => cease("timeout"), Math.max(0, at - now()));
+  }
+  window.extend = seconds => {
+    if (closing || !stats.deadline) return null;
+    until(stats.deadline + seconds * 1000);
+    return (stats.deadline - now()) / 1000;
+  };
 
   // Speech and human control --------------------------------------------
   const {plain} = speech;
@@ -799,8 +821,7 @@ async (params, adapter, speech) => {
       if (stats.ready) return;
       stats.ready = now();
       if (params.seconds) {
-        stats.deadline = now() + params.seconds * 1000;
-        setTimeout(() => cease("timeout"), params.seconds * 1000);
+        until(now() + params.seconds * 1000);
       }
       if (params.audio) setTimeout(() => { stats.start = now(); play(params.audio, "end"); }, 550);
       else if (window.mic) ac.createMediaStreamSource(window.mic).connect(voice);

@@ -5,15 +5,14 @@
   // Without a voice there is no speaking model, only streaming recognition, and answers
   // appear as text. The screen then goes to the planner alone.
   const silent = config.voice === false;
-  const pc = silent ? null : new RTCPeerConnection();
-  const channel = pc?.createDataChannel("oai-events");
+  let pc = null, channel = null, renewed = 0, spent = 0;
   let socket = null, streamed = 0;
   const post = (type, fields) => {
     if (channel?.readyState === "open") channel.send(JSON.stringify({type, event_id:crypto.randomUUID(), ...fields}));
   };
   // Speech and input in the order they happened. An input splits the utterance around it.
   const story = [];
-  const PAUSE = config.pause ?? 700, GAP = config.gap ?? 450, CHAIN = config.chain ?? 12;
+  const PAUSE = config.pause ?? 700, GAP = config.gap ?? 300, CHAIN = config.chain ?? 12;
   const HUSH = config.hush ?? 350, LANES = config.lanes ?? 2, OUTAGE = config.outage ?? 20000;
   let serial = 0, version = 0, planned = 0, spokeAt = -Infinity, began = -Infinity, startedAt = -Infinity;
   let rested = true, chain = 0, delegation = null, closed = false;
@@ -330,6 +329,7 @@
     if (!speaking) rested = true;
     const response = "plan" + number;
     emit("begin", {response, picture:true});
+    media.trace?.event("ask", {response, speaking});
     let answer;
     try {
       answer = await media.plan({id:response, story:story.map(({kind, text}) => [kind, text]), speaking, draft, image:config.sharp ? null : media.snapshot(400000)});
@@ -548,7 +548,7 @@
         item = m.item_id;
         heard(text);
         emit("heard", {text});
-      } else if (m.type === "error") emit("error", {message:m.error?.message || m.error?.code});
+      } else if (m.type === "error" && m.error?.code !== "session_expired") emit("error", {message:m.error?.message || m.error?.code});
     };
     socket.onclose = ({code, reason}) => {
       clearInterval(stream);
@@ -560,25 +560,47 @@ if (!closed && ++lost <= 5) {
       emit("closed", {usage:{seconds:Math.round(streamed / 48000)}});
     };
   }
-  if (channel) channel.onmessage = ({data}) => {
+  // The service ends a call after a time of its own. The host knows the whole conversation, so
+  // a new voice simply takes over.
+  async function dial() {
+    const line = pc = new RTCPeerConnection();
+    channel = pc.createDataChannel("oai-events");
+    channel.onmessage = message => listenTo(line, message);
+    pc.addTrack(media.audio, new MediaStream([media.audio]));
+    pc.addTransceiver(media.video, {direction:"sendonly"});
+    pc.ontrack = ({track}) => track.kind === "audio" && media.play(track);
+    await pc.setLocalDescription(await pc.createOffer());
+    await pc.setRemoteDescription({type:"answer", sdp:await media.offer(pc.localDescription.sdp)});
+  }
+  const renew = () => dial().catch(e => {
+    if (closed) return;
+    if (++renewed > 5) return emit("error", {message:String(e.message || e).slice(0, 120)});
+    setTimeout(renew, 300 * renewed);
+  });
+  function listenTo(line, {data}) {
     const m = JSON.parse(data);
     if (m.type === "error") emit("error", {message:m.error?.message || m.message || m.code});
     else if (m.type === "session.started") emit("ready");
-    else if (m.type === "session.closed") { emit("closed", {usage:m.usage}); pc.close(); }
+    else if (m.type === "session.closed") {
+      line.close();
+      if (line !== pc) return;
+      if (!closed && m.reason === "expired") {
+        media.trace?.event("reconnect", {reason:"expired"});
+        spent = meter.seconds || 0;
+        delegation = null;
+        return void renew();
+      }
+      emit("closed", {usage:m.usage});
+    }
     else if (m.type === "session.input_transcript.delta") { heard(m.delta); emit("heard", {text:m.delta}); }
     else if (m.type === "session.output_transcript.delta") { note("voice", m.delta); emit("speech", {text:m.delta}); }
     else if (m.type === "session.delegation.created") delegation = m.delegation?.id || null;
-    else if (m.type === "session.usage.updated") { meter.seconds = m.usage?.seconds ?? meter.seconds; bill(); }
-  };
+    else if (m.type === "session.usage.updated") { if (m.usage?.seconds !== undefined) meter.seconds = spent + m.usage.seconds; bill(); }
+  }
   return {
     boundaries:true, grid:null, pace:null, images:true, still:250,
     async open() {
-      if (silent) return connect();
-      pc.addTrack(media.audio, new MediaStream([media.audio]));
-      pc.addTransceiver(media.video, {direction:"sendonly"});
-      pc.ontrack = ({track}) => track.kind === "audio" && media.play(track);
-      await pc.setLocalDescription(await pc.createOffer());
-      await pc.setRemoteDescription({type:"answer", sdp:await media.offer(pc.localDescription.sdp)});
+      return silent ? connect() : dial();
     },
     say(text) {
       const last = story.at(-1);
@@ -605,6 +627,6 @@ if (!closed && ++lost <= 5) {
       if (chain < CHAIN) plan();
     },
     close() { closed = true; clearInterval(timer); silent ? socket?.close() : post("session.close", {}); },
-    async stats() { return silent ? [{type:"outbound-rtp", kind:"video", bytesSent:streamed}] : pc.connectionState === "closed" ? [] : (await pc.getStats()).values(); },
+    async stats() { return silent ? [{type:"outbound-rtp", kind:"video", bytesSent:streamed}] : !pc || pc.connectionState === "closed" ? [] : (await pc.getStats()).values(); },
   };
 }

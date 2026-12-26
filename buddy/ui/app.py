@@ -14,7 +14,8 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from . import APP_ID, VERSION, WEBSITE, shortcut
 from .i18n import _
-from .buddy import Buddy, unseen
+from .details import Details
+from .buddy import MORE, Buddy, longer, unseen
 # All pages load at the start, so an update under a running app never mixes old and new code.
 from .preferences import Preferences, model_dialog
 from .settings import ROOT, Settings
@@ -37,6 +38,7 @@ INTERFACE = """<node><interface name="at.jonastuechler.Buddy1">
   <method name="Mute"><arg name="on" type="b" direction="in"/></method>
   <method name="Answer"><arg name="yes" type="b" direction="in"/></method>
   <method name="Say"><arg name="text" type="s" direction="in"/></method>
+  <method name="Extend"><arg name="seconds" type="i" direction="in"/></method>
   <method name="Typing"><arg name="on" type="b" direction="in"/></method>
   <method name="Cover"><arg name="box" type="ai" direction="in"/></method>
   <method name="Pointer"><arg name="at" type="ai" direction="in"/></method>
@@ -44,6 +46,7 @@ INTERFACE = """<node><interface name="at.jonastuechler.Buddy1">
   <signal name="Status"><arg type="s"/></signal>
   <signal name="Level"><arg type="d"/></signal>
   <signal name="Click"/>
+  <signal name="Look"><arg type="aai"/></signal>
 </interface></node>"""
 
 
@@ -59,7 +62,7 @@ class Application(Adw.Application):
             ("version", _("Show the version")),
         ):
             self.add_main_option(name, 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE, text, None)
-        self.window = self.buddy = None
+        self.window = self.buddy = self.details = None
         self.held = False
         self.greeted = 0
 
@@ -83,6 +86,7 @@ class Application(Adw.Application):
             ("preferences", self.show_preferences, ["<Control>comma"]),
             ("welcome", self.show_welcome, []),
             ("models", self.show_models, []),
+            ("details", self.show_details, ["<Control>d"]),
             ("shortcuts", self.show_shortcuts, ["<Control>question"]),
             ("about", self.show_about, []),
             ("toggle", self.buddy.toggle, ["<Control>Return"]),
@@ -95,6 +99,7 @@ class Application(Adw.Application):
         self.buddy.connect("changed", lambda *_: self.on_changed())
         self.buddy.connect("level", lambda _p, value: self.signal("Level", GLib.Variant("(d)", (value,))))
         self.buddy.connect("click", lambda *_: self.signal("Click", None))
+        self.buddy.connect("look", self.on_look)
         self.buddy.connect("ended", self.on_ended)
         if not self.buddy.demo and self.settings["welcomed"]:
             self.bind_shortcut()
@@ -146,6 +151,11 @@ class Application(Adw.Application):
             if self.settings["step_aside"] and self.has_overlay():
                 self.window.minimize()
         self.publish()
+
+    def on_look(self, _buddy, boxes):
+        """The planner gets a picture of these monitors now."""
+        if self.settings["glow"]:
+            self.signal("Look", GLib.Variant("(aai)", ([[round(v) for v in box] for box in boxes],)))
 
     def on_ended(self, buddy, reason, detail):
         self.aside = False
@@ -202,6 +212,8 @@ class Application(Adw.Application):
             "began": int(buddy.live_at or 0),
             "now": int(time.time()),
             "limit": int(buddy.limit or 0),
+            "soon": buddy.soon,
+            "more": [[seconds, longer(seconds)] for seconds in MORE],
             "overlay": self.settings["overlay"],
             "messages": self.settings["messages"],
             "places": self.settings["places"],
@@ -214,6 +226,7 @@ class Application(Adw.Application):
                 "steps": _("Last steps"), "close": _("Close"), "hint": _("Type a correction or an answer"),
                 "answer": _("Type your answer"), "waits": _("Buddy waits while you type"),
                 "soon": _("One moment, Buddy is clicking or typing"), "left": _("{time} left"),
+                "ends": _("The session ends in {time}."),
                 "first": _("Say what you need. “Stop” ends the session."), "you": _("You"), "buddy": _("Buddy"),
             },
         }, ensure_ascii=False)
@@ -271,6 +284,8 @@ class Application(Adw.Application):
             self.buddy.say(self.word(params.unpack()[0]), "overlay")
         elif method == "Say":
             self.buddy.say(params.unpack()[0], "overlay")
+        elif method == "Extend":
+            self.buddy.extend(params.unpack()[0])
         elif method == "Typing":
             self.buddy.typing(params.unpack()[0])
         elif method == "Cover":
@@ -330,12 +345,21 @@ class Application(Adw.Application):
         self.activate_window()
         model_dialog(self.settings).present(self.window)
 
+    def show_details(self):
+        """A window of its own, so that it can stay open beside the work."""
+        if not self.details:
+            self.details = Details(self)
+            self.details.set_application(self)
+            self.details.connect("close-request", lambda *_: setattr(self, "details", None))
+        self.details.present()
+
     def show_shortcuts(self):
         dialog = Adw.ShortcutsDialog()
         section = Adw.ShortcutsSection(title="Buddy")
         for title, keys in (
             (_("Start or stop, anywhere"), self.settings["shortcut"]),
             (_("Start or stop in the window"), "<Control>Return"),
+            (_("What Buddy sees and decides"), "<Control>d"),
             (_("Preferences"), "<Control>comma"),
             (_("Quit"), "<Control>q"),
         ):

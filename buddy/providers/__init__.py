@@ -14,6 +14,8 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from ..tuning import chosen
+from ..tuning import params as knobs
 from ..sharp import FORMS, Sharp
 
 HERE = Path(__file__).parent
@@ -238,8 +240,12 @@ class Eager:
         hint="",
         every_key=True,
         picture=None,
+        tuning=None,
         **params,
     ):
+        page, adapter = knobs(tuning)
+        params = {**page, **params}
+        self.tuning = chosen(tuning)
         self.backend, self.tier, self.params = backend, tier, params
         ear = None if listener == "off" else ear
         self.ear, self.voice = ear, voice
@@ -255,6 +261,7 @@ class Eager:
             "ear": bool(ear),
             "voice": voice,
             "language": language,
+            **adapter,
             **params.get("provider", {}),
         }
         self.local = threading.local()

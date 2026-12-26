@@ -717,7 +717,8 @@ class EngineChecks(unittest.IsolatedAsyncioTestCase):
         for (*_, ring, inside), wanted in zip(spots, (square, plain, square)):
             self.assertGreater(ring[0], 200, spots)
             self.assertLess(ring[1] + ring[2], 120, spots)
-            self.assertTrue(all(abs(a - b) < 25 for a, b in zip(inside, wanted)), spots)
+            # JPEG rings a little beside the grey edge of the monitor.
+            self.assertTrue(all(abs(a - b) < 32 for a, b in zip(inside, wanted)), spots)
 
     async def test_only_the_first_refused_repetition_sends_a_picture(self):
         first, second, sent, blocked = await self.play(
