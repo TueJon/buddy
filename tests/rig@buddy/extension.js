@@ -12,9 +12,15 @@ const API = `<node><interface name="at.buddy.Rig"><method name="Ready"/>
 <method name="Type"><arg type="s" direction="in"/></method>
 <method name="Key"><arg type="s" direction="in"/></method>
 <method name="Focus"><arg type="s" direction="out"/></method>
+<method name="Composed"><arg type="i" direction="out"/></method>
+<method name="Busy"><arg type="i" direction="in"/></method>
 <method name="Overlay"><arg type="s" direction="out"/></method></interface></node>`;
 const wait = ms => new Promise(done => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { done(); return GLib.SOURCE_REMOVE; }));
 const now = () => GLib.get_monotonic_time();
+
+// How often Buddy at the moment keeps windows from going to a monitor past the compositor. It
+// outlives this extension, because the Shell restarts it when it switches Buddy's off.
+let composed = 0;
 
 export default class Rig extends Extension {
     enable() {
@@ -25,8 +31,23 @@ export default class Rig extends Extension {
         this._pointer = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
         this._keyboard = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
         Main.overview.hide();
+        if (Object.hasOwn(global.compositor, 'disable_unredirect'))
+            return;
+        for (const [name, step] of [['disable_unredirect', 1], ['enable_unredirect', -1]]) {
+            const plain = global.compositor[name];
+            global.compositor[name] = function () {
+                if (new Error().stack.includes('buddy@jonastuechler.at'))
+                    composed += step;
+                plain.call(this);
+            };
+        }
     }
     disable() { this._object.unexport(); Gio.bus_unown_name(this._name); }
+    Composed() { return composed; }
+    /** Holds the Shell up, so that everything sent to it meanwhile arrives at the same moment. */
+    Busy(ms) {
+        for (const end = now() + ms * 1000; now() < end;);
+    }
     Ready() { Main.overview.hide(); }
     async ShotAsync([path], invocation) {
         const stream = Gio.File.new_for_path(path).replace(null, false, 0, null);

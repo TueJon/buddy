@@ -19,7 +19,7 @@ flowchart TB
   engine <-->|sound, pictures, plans| openai
 ```
 
-1. The worker records the screens through Mutter or the desktop portal and packs them into one picture. It opens all of them at the same time (`startup.py`). A screen that gives no picture does not hold up the others: it stays dark, the worker refuses input there (`unseen.py`), and it joins as soon as its first picture arrives.
+1. The worker records the screens through Mutter or the desktop portal and packs them into one picture. Mutter can put a window that fills a monitor on it past the compositor, and a recorded monitor then gives no picture. So Buddy records each monitor as an area of the desktop, which always gives one (`gnome.py`). Only a monitor whose current mode Mutter does not list is still recorded as a monitor, because its size is not known. The portal only knows monitors, so there the extension keeps every window composed during a session of the app. `buddy-terminal --pick` does without that, because the extension hears nothing of it. The worker opens all screens at the same time (`startup.py`). A screen that gives no picture does not hold up the others: it stays dark, the worker refuses input there (`unseen.py`), and it joins as soon as its first picture arrives.
 2. Chrome holds the microphone and streams it to the recognizer. Words arrive while you speak.
 3. Every few words `providers/eager.js` asks the planner for the next step, with the conversation, the inputs so far and the current picture of the screens. Up to two requests overlap and the first that acts makes the other one stale.
 4. `eager.js` judges what the step sets off. A step that sends, approves, buys or deletes waits for a yes.

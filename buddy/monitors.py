@@ -50,6 +50,34 @@ def arrange(streams):
     return tiles
 
 
+def places(state):
+    """The area of each monitor on the desktop, from Mutter's ``GetCurrentState``.
+
+    Mutter gives the position but not the size. It follows from the mode, how the monitor is
+    turned and, unless the desktop is laid out in physical pixels, the scale. It is None for a
+    monitor in one of the small modes that Mutter leaves out of its list.
+    """
+    _, monitors, logical, about = state
+    modes = {
+        spec[0]: mode[1:3]
+        for spec, options, _ in monitors
+        for mode in options
+        if mode[6].get("is-current")
+    }
+    found = []
+    for x, y, scale, transform, _, outputs, _ in logical:
+        if outputs[0][0] not in modes:
+            found.append(None)
+            continue
+        width, height = modes[outputs[0][0]]
+        if transform % 2:  # Turned by 90 or 270 degrees.
+            width, height = height, width
+        if about.get("layout-mode", 1) == 1:
+            width, height = int(width / scale + 0.5), int(height / scale + 0.5)
+        found.append((x, y, width, height))
+    return found
+
+
 def locate(tiles, x, y, real=None):
     """The monitor at a position of the video, and the position on it.
 

@@ -5,7 +5,7 @@ import threading
 import time
 from contextlib import suppress
 
-from .monitors import arrange, locate
+from .monitors import arrange, locate, places
 from .mutter import RD, SC, Gio, GLib
 from .seat import emit
 
@@ -32,22 +32,23 @@ class Desktop:
     def control(self, method, args=None):
         return self.call(RD, self.session, RD + ".Session", method, args)
 
+    def end_on(self, service, interface, signal, path):
+        self.bus.signal_subscribe(
+            service, interface, signal, path, None, 0, lambda *_: self.closed.set()
+        )
+
     def start(self):
-        _, _, logical, _ = self.call(
+        # First, so that no change is missed after the monitors were read.
+        self.end_on(DISPLAY, DISPLAY, "MonitorsChanged", None)
+        state = self.call(
             DISPLAY, "/org/gnome/Mutter/DisplayConfig", DISPLAY, "GetCurrentState"
         )
-        if not 1 <= len(logical) <= 4:
+        if not 1 <= len(state[2]) <= 4:
             raise RuntimeError("One to four logical monitors required. Try --pick.")
         (self.session,) = self.call(
             RD, "/org/gnome/Mutter/RemoteDesktop", RD, "CreateSession"
         )
-        for service, interface, signal, path in [
-            (RD, RD + ".Session", "Closed", self.session),
-            (DISPLAY, DISPLAY, "MonitorsChanged", None),
-        ]:
-            self.bus.signal_subscribe(
-                service, interface, signal, path, None, 0, lambda *_: self.closed.set()
-            )
+        self.end_on(RD, RD + ".Session", "Closed", self.session)
         (sid,) = self.call(
             RD, self.session, PROPS, "Get", V("(ss)", (RD + ".Session", "SessionId"))
         )
@@ -63,18 +64,25 @@ class Desktop:
         def added(*event):
             self.paths[event[5].unpack()[0]] = event[2]
 
-        for x, y, _, _, _, outputs, _ in logical:
-            (path,) = self.call(
-                SC,
-                sc,
-                SC + ".Session",
-                "RecordMonitor",
-                V("(sa{sv})", (outputs[0][0], {"cursor-mode": V("u", 1)})),
-            )
-            (params,) = self.call(
-                SC, path, PROPS, "Get", V("(ss)", (SC + ".Stream", "Parameters"))
-            )
-            streams[path] = {"position": (x, y), "size": params["size"]}
+        # Each monitor as an area of the desktop, not with RecordMonitor. A window that fills a
+        # monitor can go to it past the compositor, and RecordMonitor then gives no picture in
+        # ordinary memory: none at the start, or the old one for as long as the window is there.
+        # RecordMonitor is left for a monitor whose size is not known.
+        cursor = {"cursor-mode": V("u", 1)}
+        for (x, y, _, _, _, outputs, _), place in zip(state[2], places(state), strict=True):
+            if place:
+                method, args = "RecordArea", V("(iiiia{sv})", (*place, cursor))
+            else:
+                method, args = "RecordMonitor", V("(sa{sv})", (outputs[0][0], cursor))
+            (path,) = self.call(SC, sc, SC + ".Session", method, args)
+            if place:
+                size = place[2:]
+            else:
+                (about,) = self.call(
+                    SC, path, PROPS, "Get", V("(ss)", (SC + ".Stream", "Parameters"))
+                )
+                size = about["size"]
+            streams[path] = {"position": (x, y), "size": size}
             self.bus.signal_subscribe(
                 SC, SC + ".Stream", "PipeWireStreamAdded", path, None, 0, added
             )
@@ -93,12 +101,21 @@ class Desktop:
     def source(self, tile):
         return f"pipewiresrc name=screen path={tile.node} always-copy=true"
 
+    def inside(self, node, x, y):
+        """The position, at most on the last pixel of the monitor.
+
+        Mutter rounds a position on an area, and half a pixel more is the next monitor.
+        """
+        tile = next(t for t in self.tiles if t.node == node)
+        width, height = self.real.get(node, (tile.width, tile.height))
+        return min(x, width - width / tile.width), min(y, height - height / tile.height)
+
     def send(self, method, pattern, args, *, interrupted=None):
         if method == "NotifyPointerMotionRelative":
             return
         if method == "NotifyPointerMotionAbsolute":
             node, x, y = locate(self.tiles, *args, self.real)
-            args = (self.paths[node], x, y)
+            args = (self.paths[node], *self.inside(node, x, y))
             if not self.pointer_ready:
                 self.control(method, V(pattern, args))
                 if self.closed.wait(0.12):
