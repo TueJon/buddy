@@ -48,7 +48,7 @@ You can go on using the computer. Buddy waits while you type into its floating w
 
 **Models and Providers** in the menu shows which model does what and who pays for it. The same list is on the account page:
 
-<img width="560" src="images/account.webp" alt="The account page with the models in use">
+<img width="560" src="images/account.webp" alt="The account page with the key and the model of the planner">
 
 ## When something goes wrong
 
