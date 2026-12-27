@@ -43,17 +43,6 @@ def paint(pixels, shape, cover):
         pixels[start : start + len(row)] = row
 
 
-def edges(width, height, scale=1):
-    """The outermost pixels, where the glow lies. It is no news and no model needs to see it."""
-    wide = math.ceil(4 * max(1, scale))
-    return (
-        (0, 0, width, wide),
-        (0, height - wide, width, height),
-        (0, wide, wide, height - wide),
-        (width - wide, wide, width, height - wide),
-    )
-
-
 def contains(outer, inner):
     return not inner or bool(
         outer

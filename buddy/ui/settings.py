@@ -52,7 +52,6 @@ DEFAULTS = {
     "overlay": True,
     "messages": True,
     "places": {},
-    "glow": True,
     "tuning": {},
     "wake": False,
     "wake_level": "normal",

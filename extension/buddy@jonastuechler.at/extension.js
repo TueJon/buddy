@@ -1,5 +1,4 @@
-// Buddy in the Shell: the floating window, a glow around each monitor it looks at, a ripple at
-// each click and a panel icon. It only shows what the app reports and passes on what the
+// Buddy in the Shell: the floating window, a ripple at each click and a panel icon. It only shows what the app reports and passes on what the
 // user presses or types, and during a session on which monitor the pointer is. It never
 // sees the microphone, the screen or a key.
 import Clutter from 'gi://Clutter';
@@ -15,8 +14,6 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
 import {FloatingWindow} from './window.js';
 
-// Milliseconds the edge of a monitor stays lit after a look.
-const REST = 700;
 const NAME = 'at.jonastuechler.Buddy';
 const PATH = '/at/jonastuechler/Buddy/Overlay';
 const Proxy = Gio.DBusProxy.makeProxyWrapper(`<node><interface name="at.jonastuechler.Buddy1">
@@ -33,30 +30,24 @@ const Proxy = Gio.DBusProxy.makeProxyWrapper(`<node><interface name="at.jonastue
   <signal name="Status"><arg type="s"/></signal>
   <signal name="Level"><arg type="d"/></signal>
   <signal name="Click"/>
-  <signal name="Look"><arg type="aai"/></signal>
 </interface></node>`);
 
 export default class Buddy extends Extension {
     enable() {
         this._window = new FloatingWindow((...args) => this._call(...args));
-        this._glows = [];
         this._buildPanel();
-        this._place();
-        this._monitors = Main.layoutManager.connect('monitors-changed', () => this._place());
         this._watch = Gio.bus_watch_name(Gio.BusType.SESSION, NAME, Gio.BusNameWatcherFlags.NONE,
             () => this._connect(), () => this._disconnect());
     }
 
     disable() {
         Gio.bus_unwatch_name(this._watch);
-        Main.layoutManager.disconnect(this._monitors);
         // The app window takes over again.
         this._call('Hello', []);
         this._disconnect();
         this._window.destroy();
         this._panel.destroy();
-        this._dim();
-        this._window = this._panel = this._glows = null;
+        this._window = this._panel = null;
     }
 
     _buildPanel() {
@@ -74,15 +65,6 @@ export default class Buddy extends Extension {
         Main.panel.addToStatusArea('buddy', this._panel);
     }
 
-    _place() {
-        this._dim();
-        this._glows = Main.layoutManager.monitors.map(({x, y, width, height}) => {
-            const glow = new St.Widget({style_class: 'buddy-glow', visible: false, opacity: 0, reactive: false, x, y, width, height});
-            Main.layoutManager.addTopChrome(glow);
-            return glow;
-        });
-    }
-
     // The app ------------------------------------------------------------------
     _connect() {
         new Proxy(Gio.DBus.session, NAME, PATH, async (proxy, error) => {
@@ -93,7 +75,6 @@ export default class Buddy extends Extension {
                 proxy.connectSignal('Status', (_p, _s, [text]) => this._update(JSON.parse(text))),
                 proxy.connectSignal('Level', (_p, _s, [level]) => this._window.level(level)),
                 proxy.connectSignal('Click', () => this._ripple()),
-                proxy.connectSignal('Look', (_p, _s, [boxes]) => this._look(boxes)),
             ];
             try {
                 const [text] = await proxy.HelloAsync(this._window.area);
@@ -109,7 +90,6 @@ export default class Buddy extends Extension {
         this._signals?.forEach(id => this._proxy.disconnectSignal(id));
         this._window?.hide();
         this._signals = this._proxy = null;
-        this._glows.forEach(glow => this._light(glow, false));
         this._follow(false);
         this._panel.visible = false;
     }
@@ -123,8 +103,6 @@ export default class Buddy extends Extension {
             return;
         this._panel.visible = status.state !== 'idle';
         this._panel.accessible_name = `Buddy, ${status.text.show}`;
-        if (status.state !== 'live' || !status.glow)
-            this._glows.forEach(glow => this._light(glow, false));
         this._window.update(status);
         this._follow(status.state === 'live');
     }
@@ -150,46 +128,6 @@ export default class Buddy extends Extension {
         };
         this._pointer = GLib.timeout_add(GLib.PRIORITY_LOW, 250, look);
         look();
-    }
-
-    // Glow and ripple ------------------------------------------------------------
-    /** A planner gets a picture of these monitors. Each of them lights up for a moment. */
-    _look(boxes) {
-        for (const glow of this._glows) {
-            const x = glow.x + glow.width / 2, y = glow.y + glow.height / 2;
-            if (!boxes.some(([left, top, width, height]) => x >= left && x < left + width && y >= top && y < top + height))
-                continue;
-            this._light(glow, true);
-            // While Buddy keeps looking it stays on instead of flickering.
-            glow._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, REST, () => {
-                glow._timer = 0;
-                this._light(glow, false);
-                return GLib.SOURCE_REMOVE;
-            });
-        }
-    }
-
-    _light(glow, on) {
-        if (glow._timer)
-            GLib.source_remove(glow._timer);
-        glow._timer = 0;
-        if (Boolean(glow._on) === on)
-            return;
-        glow._on = on;
-        glow.remove_all_transitions();
-        glow.visible = true;
-        glow.ease({
-            opacity: on ? 255 : 0, duration: on ? 200 : 600, mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
-            onComplete: () => { glow.visible = on; },
-        });
-    }
-
-    _dim() {
-        for (const glow of this._glows) {
-            this._light(glow, false);
-            glow.destroy();
-        }
-        this._glows = [];
     }
 
     // Short, because the engine waits until the screen rests before it looks again.

@@ -1,6 +1,6 @@
 """Drives the app and its floating window with real clicks and keys.
 
-    tests/shell_rig.sh python3 tests/rig_check.py session|floating|switches|ending|everywhere|details|texts|states|own|pages
+    tests/shell_rig.sh python3 tests/rig_check.py session|floating|switches|ending|details|texts|states|own|pages
 
 A scripted session runs in a private headless GNOME Shell. OUT gets the screenshots.
 """
@@ -133,8 +133,7 @@ def session():
     until("overlay stays hidden while idle", lambda: "buddy-window" not in overlay())
     start("--toggle").wait()
     until("shortcut starts a session", lambda: status()["state"] == "live")
-    until("overlay and glow appear", lambda: {"buddy-window", "buddy-glow"} <= overlay().keys())
-    until("the glow goes when Buddy stops looking", lambda: "buddy-glow" not in overlay())
+    until("overlay appears", lambda: "buddy-window" in overlay())
     until("overlay shows the spoken words", lambda: "Belvedere" in overlay()["buddy-words"][4])
     shot("overlay")
     until("a question waits", lambda: "buddy-yes" in overlay())
@@ -388,7 +387,6 @@ def switches():
     until("session runs", lambda: status().get("state") == "live")
     until("without the floating window the app window shows the session", lambda: focus()["window"] == "Buddy")
     assert "buddy-window" not in overlay()
-    until("the glow comes with a look", lambda: "buddy-glow" in overlay())
     assert not sent("cover") or not sent("cover")[-1]["box"], sent("cover")
     app("Stop")
     until("session ends", lambda: status()["state"] == "idle")
@@ -421,26 +419,10 @@ def ending():
     window.kill()
     window.wait()
     heard.clear()
-    settings(welcomed=True, language="en", seconds=0, glow=False)
+    settings(welcomed=True, language="en", seconds=0)
     window = start("--demo", "--toggle")
     until("a session without an end runs", lambda: status().get("state") == "live" and status()["steps"])
     assert not status()["soon"] and not status()["limit"], status()
-    end = time.monotonic() + 6
-    while time.monotonic() < end:
-        assert "buddy-glow" not in overlay(), "the glow is switched off"
-        time.sleep(0.1)
-    print("ok   no glow when it is switched off")
-    window.kill()
-
-
-def everywhere():
-    """Every monitor lights up (RIG_SIZE with two of them)."""
-    settings(welcomed=True, language="en")
-    window = start("--demo", "--toggle")
-    until("session runs", lambda: status().get("state") == "live")
-    until("the glow comes", lambda: "buddy-glow" in overlay())
-    time.sleep(0.25)
-    shot("glow")
     window.kill()
 
 
@@ -605,4 +587,4 @@ def pages():
     window.kill()
 
 
-{"session": session, "floating": floating, "switches": switches, "states": states, "own": own, "ending": ending, "details": details, "texts": texts, "everywhere": everywhere, "pages": pages}[sys.argv[1]]()
+{"session": session, "floating": floating, "switches": switches, "states": states, "own": own, "ending": ending, "details": details, "texts": texts, "pages": pages}[sys.argv[1]]()

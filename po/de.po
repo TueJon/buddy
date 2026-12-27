@@ -829,9 +829,6 @@ msgstr "Fehler"
 msgid "Full answer"
 msgstr "Ganze Antwort"
 
-msgid "Glow when Buddy looks"
-msgstr "Leuchten, wenn Buddy hinschaut"
-
 msgid "Go through it"
 msgstr "Durchgehen"
 
@@ -969,9 +966,6 @@ msgstr "Schritte hintereinander ohne neue Worte, bevor Buddy auf dich wartet"
 
 msgid "Text it got"
 msgstr "Text, den er bekam"
-
-msgid "The edge of every screen Buddy gets a picture of lights up for a moment"
-msgstr "Der Rand jedes Bildschirms, von dem Buddy ein Bild bekommt, leuchtet kurz auf"
 
 msgid "The screen must rest this long after an input before the next look"
 msgstr "So lange muss der Bildschirm nach einer Eingabe ruhen, bevor Buddy wieder hinschaut"

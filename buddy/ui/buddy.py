@@ -97,7 +97,6 @@ class Buddy(GObject.Object):
         "level": (GObject.SignalFlags.RUN_FIRST, None, (float,)),
         "item": (GObject.SignalFlags.RUN_FIRST, None, (int,)),
         "click": (GObject.SignalFlags.RUN_FIRST, None, ()),
-        "look": (GObject.SignalFlags.RUN_FIRST, None, (object,)),
         "plan": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "refused": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
         "ended": (GObject.SignalFlags.RUN_FIRST, None, (str, str)),
@@ -385,8 +384,6 @@ class Buddy(GObject.Object):
                 self.question = {"text": event["text"], "lock": event.get("lock")}
         elif kind == "click":
             return self.emit("click")
-        elif kind == "look":
-            return self.emit("look", event["boxes"])
         elif kind in ("plan", "trouble"):
             self.plans.append({**event, "at": time.time()})
             return self.emit("plan")

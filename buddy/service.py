@@ -96,8 +96,6 @@ class Feed:
         self.page = None
         self.hands_until = 0.0
         self.aims = {}
-        # Where the monitors lie that a model gets to see now.
-        self.seen = lambda: []
 
     def media(self, name, chunk):
         if self.recorder and name in self.channels:
@@ -138,8 +136,6 @@ class Feed:
             self.write("stage", stage="screens", microphone=data.get("label"))
         elif kind == "desktop":
             self.write("stage", stage="connect", screens=len(data.get("tiles") or [1]))
-        elif kind == "ask":
-            self.write("look", boxes=self.seen())
         elif kind == "plan":
             self.write("plan", **{k: data.get(k) for k in PLAN})
         elif kind == "provider.error":
@@ -291,9 +287,6 @@ async def session(options, write, commands, early=None):
     quiet = False
     missing = []
     stats = {}
-    feed.seen = lambda: [
-        list(p) for i, p in enumerate(desktop.get("places") or []) if i not in missing
-    ]
 
     def observe(state):
         nonlocal live, quiet, missing, stats
@@ -307,7 +300,6 @@ async def session(options, write, commands, early=None):
             left = state.get("deadline")
             seconds = (left - state["now"]) / 1000 if left else None
             write("live", seconds=seconds, record=str(recorder.path) if recorder else None)
-            write("look", boxes=feed.seen())
         if bool(state.get("silent")) != quiet:
             quiet = not quiet
             write("warn", code="silent" if quiet else "heard")

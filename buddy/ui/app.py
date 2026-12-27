@@ -49,7 +49,6 @@ INTERFACE = """<node><interface name="at.jonastuechler.Buddy1">
   <signal name="Status"><arg type="s"/></signal>
   <signal name="Level"><arg type="d"/></signal>
   <signal name="Click"/>
-  <signal name="Look"><arg type="aai"/></signal>
 </interface></node>"""
 
 
@@ -104,7 +103,6 @@ class Application(Adw.Application):
         self.buddy.connect("changed", lambda *_: self.on_changed())
         self.buddy.connect("level", lambda _p, value: self.signal("Level", GLib.Variant("(d)", (value,))))
         self.buddy.connect("click", lambda *_: self.signal("Click", None))
-        self.buddy.connect("look", self.on_look)
         self.buddy.connect("ended", self.on_ended)
         self.wake = Wake(self.settings)
         self.wake.connect("woken", lambda *_: self.on_woken())
@@ -197,11 +195,6 @@ class Application(Adw.Application):
                 self.window.minimize()
         self.publish()
 
-    def on_look(self, _buddy, boxes):
-        """The planner gets a picture of these monitors now."""
-        if self.settings["glow"]:
-            self.signal("Look", GLib.Variant("(aai)", ([[round(v) for v in box] for box in boxes],)))
-
     def on_ended(self, buddy, reason, detail):
         self.aside = self.called = False
         if self.alone:
@@ -266,7 +259,6 @@ class Application(Adw.Application):
             "overlay": self.settings["overlay"],
             "messages": self.settings["messages"],
             "places": self.settings["places"],
-            "glow": self.settings["glow"],
             "text": {
                 "ready": _("I'm listening"), "starting": buddy.preparing[0], "ending": _("Stopping"),
                 "muted": _("Microphone muted"), "yes": _("Yes"), "no": _("No"),

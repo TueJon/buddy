@@ -11,10 +11,9 @@ BUDDY_CHROME=$(command -v google-chrome) .venv/bin/python -m unittest tests.engi
 tests/shell_rig.sh python3 tests/rig_check.py session   # app and overlay with real clicks
 tests/shell_rig.sh python3 tests/rig_check.py floating  # focus, dragging, refusals, restarts
 tests/shell_rig.sh python3 tests/rig_check.py switches  # what the settings switch off
-tests/shell_rig.sh python3 tests/rig_check.py ending    # more time before the end, no glow when it is off
+tests/shell_rig.sh python3 tests/rig_check.py ending    # more time before the end
 tests/shell_rig.sh python3 tests/rig_check.py details   # the window with every question to the planner
 tests/shell_rig.sh python3 tests/rig_check.py texts     # no text in the preferences is cut off, RIG_LANGUAGE=de for German
-RIG_SIZE="1600x1000 1280x800" tests/shell_rig.sh python3 tests/rig_check.py everywhere  # the glow on two monitors
 ```
 
 `tests/shell_rig.sh` starts a private headless GNOME Shell with its own home and bus. It cannot reach your desktop, so use it instead of trying changes on your own session. It needs `bubblewrap`, which also keeps it away from your graphics card. `engine_checks` depends on timing, run it alone.

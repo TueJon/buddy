@@ -54,14 +54,6 @@ async (params, adapter, speech, early) => {
     ctx.fillStyle = "#808080";
     ctx.fillRect(...covers[index]);
   }
-  // The glow lies at the edge of a monitor. It must neither reach a model nor look like a
-  // change of the screen, so the outermost pixels stay grey.
-  function frame([x, y, w, h], place) {
-    const edge = Math.max(1, Math.ceil(4 * w / (place?.[2] || w)));
-    ctx.strokeStyle = "#808080";
-    ctx.lineWidth = edge;
-    ctx.strokeRect(x + edge / 2, y + edge / 2, w - edge, h - edge);
-  }
   window.cover = rects => tiles.forEach((_, i) => {
     if (under[i]) ctx.putImageData(under[i], covers[i][0], covers[i][1]);
     covers[i] = rects?.[i];
@@ -74,7 +66,6 @@ async (params, adapter, speech, early) => {
         ctx.drawImage(picture, ...rect);
         drawn[index] = picture.timestamp;
         picture.close();
-        frame(rect, params.places?.[index]);
         hide(index);
         visible.add(index);
         if (missing.delete(index)) {

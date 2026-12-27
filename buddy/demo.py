@@ -134,8 +134,6 @@ async def play(write, commands, options):
                 loud = 0.0
             elif kind == "act":
                 await free.wait()
-                # Large enough for every arrangement of monitors.
-                write("look", boxes=[[-20000, -20000, 40000, 40000]])
                 number += 1
                 write("plan", response=f"plan{number}", ms=random.randint(900, 1900), speaking=False, stale=False,
                       behind=0, heard="", seen=text, aim=text, steps=[s.get("text") or s["kind"] for s in rest[0]], effect="local", say="")

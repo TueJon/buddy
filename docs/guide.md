@@ -4,7 +4,7 @@
 
 ## A session
 
-Press <kbd>Super</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd>, or **Start** in the app. The edge of a screen lights up for a moment each time the planner gets a picture of it, and every click leaves a ripple. End the session with the same shortcut, with the red button or by saying “Stop”.
+Press <kbd>Super</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd>, or **Start** in the app. Every click leaves a ripple. End the session with the same shortcut, with the red button or by saying “Stop”.
 
 If you switch on **Listen for “Hey Buddy”** under Preferences, General, you can also call it. Say the name and go on with what you need, without a pause if you like. Buddy keeps every word while it gets ready, which takes a few seconds, and then catches up. The same holds after a start by key or click, from the moment the floating window says “You can speak already”. Buddy then starts at login and waits without a window. <kbd>Ctrl</kbd> + <kbd>Q</kbd> ends the waiting until you open Buddy again. The sound stays on your computer until the name is heard, see [Privacy](privacy.md).
 
@@ -40,7 +40,7 @@ You can go on using the computer. Buddy waits while you type into its floating w
 | Screens | All of them, or GNOME asks which. Fewer screens make small text readable. |
 | End after | 30 minutes, from 5 minutes to 4 hours or no limit |
 | Use the whole keyboard | Off limits Buddy to a short list of keys |
-| Floating window | On or off, whether it grows for messages, and the glow when Buddy looks |
+| Floating window | On or off, and whether it grows for messages |
 | Planner | Your ChatGPT plan or the API, which model decides clicks and text, and how much it thinks. More thinking makes every step slower. |
 | Values | Every wait, limit and size Buddy works with. Most can be changed, and one button brings back the normal ones. |
 | Second listen | Checks every sentence again for misheard words |

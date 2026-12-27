@@ -69,7 +69,7 @@ Only the planner's own words tell the program what is on a control. A harmless l
 
 ## The floating window
 
-`extension/` draws it, because only the Shell can keep something on top and place it on Wayland. `window.js` is the window, `orb.js` the ball that follows the voice, `extension.js` the connection to the app, the glow and the ripple. `ui/app.py` sends what to show as one JSON `Status` and owns all wording. `Buddy.message` and `Buddy.notice` in `ui/buddy.py` decide how long something is worth reading.
+`extension/` draws it, because only the Shell can keep something on top and place it on Wayland. `window.js` is the window, `orb.js` the ball that follows the voice, `extension.js` the connection to the app and the ripple. `ui/app.py` sends what to show as one JSON `Status` and owns all wording. `Buddy.message` and `Buddy.notice` in `ui/buddy.py` decide how long something is worth reading.
 
 **The model never sees it.** The window reports the area it covers with `Cover` whenever it moves or changes size: the full size before it grows, and the old place for another 350 ms after it moved or shrank, because the video arrives a little late. `monitors.project` turns the area into one rectangle per shared monitor, and `engine.js` paints it grey in the picture itself, so the planner, the comparison of pictures and a recording get the same. The worker hears of every move at once, also while it takes a picture, greys out the same area in the sharp pictures, and what changes below it does not count as news. The pixels below are kept and come back at once when the window leaves. A click into the grey area is refused, and so is one at a place that was just uncovered, until the model has looked again. Only the current rectangle is lost, not the room it could grow into.
 
@@ -78,8 +78,6 @@ Only the planner's own words tell the program what is on a control. A harmless l
 **The keyboard belongs to the app Buddy types into.** The window takes it only for a click into its field or with Ctrl+Alt+Tab, never while an input of Buddy is running, and gives it back after sending, with Escape or after 25 seconds without a key. While it has the keyboard, `Typing` makes the service hold back new input. Buddy then plans again with the new words. Dragging asks for the pointer instead of grabbing it, because a grab would take the keyboard away too.
 
 **It cannot answer itself.** Typed text and Yes or No go through the service, which refuses them while Buddy uses the pointer and keyboard and for a second after. The window then says so and puts the text back into the field.
-
-**The glow marks a look of the planner.** The service reports the monitors of each picture with `look`, and the extension lights their edges for a moment. With a spoken voice the voice model gets the video all the time, which the glow does not show. The outermost 4 logical pixels of every monitor are painted grey in all pictures, so no model sees the glow and it never counts as a change.
 
 The ripple at a click lasts 180 ms, because the engine waits until the screen rests before it looks again.
 

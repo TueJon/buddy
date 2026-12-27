@@ -165,8 +165,7 @@ class Preferences(Adw.PreferencesDialog):
         overlay = switch(s, "overlay", _("Floating window"), self.app.overlay_hint(), self.app.publish)
         messages = switch(s, "messages", _("Grow for messages"), _("Shows answers and warnings in full. Questions always appear."), self.app.publish)
         overlay.bind_property("active", messages, "sensitive", GObject.BindingFlags.SYNC_CREATE)
-        glow = switch(s, "glow", _("Glow when Buddy looks"), _("The edge of every screen Buddy gets a picture of lights up for a moment"), self.app.publish)
-        page.add(self.group(_("On the desktop"), overlay, messages, glow))
+        page.add(self.group(_("On the desktop"), overlay, messages))
         return page
 
     def word(self):
