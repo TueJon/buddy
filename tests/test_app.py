@@ -68,8 +68,8 @@ class Events(unittest.TestCase):
         self.feed.event("dispatch", {"steps": [{"kind": "wait"}]})
         self.assertEqual(self.out, [("act", {"aim": "Open the tab", "steps": steps[:1]})])
 
-    def test_a_question_before_sending_or_deleting_is_marked(self):
-        for effect in ("reaches_people", "deletes", "unclear"):
+    def test_a_question_before_buying_or_deleting_is_marked(self):
+        for effect in ("buys", "deletes", "unclear"):
             self.feed.tell("Really.", effect)
             self.assertEqual(self.out[-1][1]["lock"], effect)
             self.assertTrue(self.out[-1][1]["ask"])
@@ -115,7 +115,7 @@ class Events(unittest.TestCase):
             page = report.build(trace.path)
             self.assertEqual(page.stat().st_mode & 0o777, 0o600)
             self.assertNotIn("<b>open</b>", page.read_text())
-            for part in ("models/plan1.jpg", "click 1 2", "Heard live", "ZeroDivisionError"):
+            for part in ("models/plan1.jpg", "click 1 2", "open", "ZeroDivisionError"):
                 self.assertIn(part, page.read_text())
 
     def test_debug_mode_keeps_every_monitor_that_was_sent(self):
@@ -147,7 +147,7 @@ class Events(unittest.TestCase):
             page = report.build(trace.path).read_text()
             for picture in note["pictures"]:
                 self.assertIn(f"models/{picture['file']}", page)
-            self.assertIn("Monitor 2, 1280x720", page)
+            self.assertIn("Screen 2, 1280x720", page)
 
     def test_a_full_disk_ends_the_log_but_not_the_session(self):
         class Full:
@@ -345,8 +345,8 @@ class Session(unittest.TestCase):
         self.assertEqual(self.buddy.items[1]["state"], "blocked")
 
     def test_a_question_stays_until_new_words(self):
-        self.buddy.take({"e": "say", "text": "Send it?", "ask": True, "lock": "reaches_people"})
-        self.assertEqual(self.buddy.question["lock"], "reaches_people")
+        self.buddy.take({"e": "say", "text": "Delete it?", "ask": True, "lock": "deletes"})
+        self.assertEqual(self.buddy.question["lock"], "deletes")
         self.buddy.say(" Yes ")
         self.assertEqual(self.sent, [{"do": "say", "text": "Yes"}])
         self.buddy.take({"e": "heard", "text": " Yes"})

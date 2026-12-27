@@ -1,6 +1,6 @@
 """Drives the app and its floating window with real clicks and keys.
 
-    tests/shell_rig.sh python3 tests/rig_check.py session|floating|switches|late|states|own|pages
+    tests/shell_rig.sh python3 tests/rig_check.py session|floating|switches|late|ending|details|texts|states|own|pages
 
 A scripted session runs in a private headless GNOME Shell. OUT gets the screenshots.
 """
@@ -145,13 +145,13 @@ def session():
     until("overlay stays hidden while idle", lambda: "buddy-window" not in overlay())
     start("--toggle").wait()
     until("shortcut starts a session", lambda: status()["state"] == "live")
-    until("overlay and glow appear", lambda: {"buddy-window", "buddy-glow"} <= overlay().keys())
+    until("overlay appears", lambda: "buddy-window" in overlay())
     until("no window goes past the compositor", composed)
     until("overlay shows the spoken words", lambda: "Belvedere" in overlay()["buddy-words"][4])
     shot("overlay")
     until("a question waits", lambda: "buddy-yes" in overlay())
     time.sleep(1)
-    assert status()["question"]["lock"] == "reaches_people"
+    assert status()["question"]["lock"] == "deletes"
     shot("question")
     tap(overlay()["buddy-yes"])
     until("a click on Yes answers it", lambda: not status()["question"])
@@ -399,7 +399,7 @@ def switches():
     window = start("--demo", "--toggle")
     until("session runs", lambda: status().get("state") == "live")
     until("without the floating window the app window shows the session", lambda: focus()["window"] == "Buddy")
-    assert "buddy-window" not in overlay() and "buddy-glow" in overlay()
+    assert "buddy-window" not in overlay()
     assert not sent("cover") or not sent("cover")[-1]["box"], sent("cover")
     app("Stop")
     until("session ends", lambda: status()["state"] == "idle")
@@ -416,6 +416,137 @@ def switches():
 
     until("it only grows for the question", question, 40)
     window.kill()
+
+
+def ending():
+    """More time shortly before the end, in the floating window and in the app."""
+    settings(welcomed=True, language="en", seconds=90)
+    window = start("--demo", "--toggle")
+    until("session runs", lambda: status().get("state") == "live")
+    until("the window offers more time", lambda: "buddy-longer" in overlay())
+    time.sleep(0.6)
+    shot("ending")
+    tap(overlay()["buddy-longer"])
+    until("a click gives half an hour or more", lambda: status()["limit"] > 1700 and not status()["soon"])
+    until("the offer goes", lambda: "buddy-longer" not in overlay())
+    window.kill()
+    window.wait()
+    heard.clear()
+    settings(welcomed=True, language="en", seconds=0)
+    window = start("--demo", "--toggle")
+    until("a session without an end runs", lambda: status().get("state") == "live" and status()["steps"])
+    assert not status()["soon"] and not status()["limit"], status()
+    window.kill()
+
+
+def details():
+    """The window with every question to the planner, and the page with all values."""
+    settings(welcomed=True, language="en", step_aside=False, tuning={"gap": 200})
+    window = start("--demo", "--toggle")
+    until("session runs", lambda: status().get("state") == "live")
+
+    def action(name):
+        call(APP, OBJECT, "org.gtk.Actions", "Activate", GLib.Variant("(sava{sv})", (name, [], {})))
+
+    action("details")
+    until("the window opens", lambda: focus()["window"] == "What Buddy sees and decides")
+    time.sleep(9)
+    assert status()["state"] == "live"
+    shot("details-planner")
+    app("Stop")
+    until("session ends", lambda: status()["state"] == "idle")
+    window.kill()
+
+
+TEXTS = """
+import os, sys
+import gi
+gi.require_version("Gtk", "4.0"); gi.require_version("Adw", "1")
+from gi.repository import Adw, GLib, Gtk
+sys.argv = ["texts", "--demo"]
+from buddy.ui.app import Application
+def inside(widget, kind):
+    if isinstance(widget, kind): yield widget
+    child = widget.get_first_child()
+    while child:
+        yield from inside(child, kind)
+        child = child.get_next_sibling()
+def hidden(label):
+    # Also words on a line that has no room: a label that is larger than something around it that cuts.
+    layout, around = label.get_layout(), label.get_parent()
+    if layout.is_ellipsized() or layout.get_pixel_size()[1] > label.get_height() + 1: return True
+    while around and not isinstance(around, (Gtk.Viewport, Gtk.ScrolledWindow, Adw.PreferencesRow)):
+        ok, at = label.compute_bounds(around)
+        if around.get_overflow() == Gtk.Overflow.HIDDEN and (at.get_x() < -1 or at.get_y() < -1
+            or at.get_x() + at.get_width() > around.get_width() + 1 or at.get_y() + at.get_height() > around.get_height() + 1): return True
+        around = around.get_parent()
+    return False
+def cut(widget):
+    return [l.get_text() for l in inside(widget, Gtk.Label) if l.get_mapped() and hidden(l)]
+def walk():
+    yield 2000
+    if width := os.environ.get("WIDTH"):
+        app.window.set_default_size(int(width), 700)
+        yield 500
+    app.show_preferences()
+    dialog = app.window.get_visible_dialog()
+    for name in ("general", "account", "privacy", "values"):
+        dialog.set_visible_page_name(name)
+        yield 700
+        page = dialog.get_visible_page()
+        bad, count = set(cut(page)), 0
+        if page.get_width() > app.window.get_width(): bad.add(f"{page.get_width()} wide in {app.window.get_width()}")
+        for at in range(len(list(inside(page, Adw.ComboRow)))):
+            row = list(inside(page, Adw.ComboRow))[at]
+            before, title = row.get_selected(), row.get_title()
+            popover = next(inside(row, Gtk.Popover))
+            popover.popup()
+            yield 400
+            shown = [l for l in inside(popover, Gtk.Label) if l.get_mapped()]
+            marks = [i.get_parent().get_first_child().get_text() for i in inside(popover, Gtk.Image) if i.get_mapped() and i.get_opacity()]
+            if not shown or marks != [row.get_selected_item().get_string()]: bad.add(f"{title}: marked {marks}")
+            bad |= set(cut(popover))
+            popover.popdown()
+            for option in range(row.get_model().get_n_items() if at or name != "general" else 0):
+                row.set_selected(option)
+                yield 120
+                bad |= set(cut(page))
+                if (need := page.measure(Gtk.Orientation.HORIZONTAL, -1)[0]) > app.window.get_width(): bad.add(f"{title} {option} needs {need}")
+                count += 1
+            row.set_selected(before)
+            yield 300
+        print("PAGE", name, count, sorted(bad), flush=True)
+    dialog.set_visible_page_name("account")
+    yield 500
+    rows = [r for r in inside(dialog.get_visible_page(), Adw.ComboRow)]
+    rows[-1].set_selected(2)
+    rows[-2].grab_focus()
+    yield 700
+    next(inside(rows[-2], Gtk.Popover)).popup()
+    yield 700
+    print("OPEN", flush=True)
+def step(way):
+    wait = next(way, None)
+    if wait: GLib.timeout_add(wait, step, way)
+    return False
+app = Application()
+GLib.idle_add(step, walk())
+app.run(["texts"])
+"""
+
+
+def texts():
+    """No text in the preferences is cut off, whatever is chosen, also in the open lists."""
+    settings(welcomed=True, language=os.environ["LANGUAGE"])
+    paper = LOG.with_name("texts.log")
+    with paper.open("w") as file:
+        window = subprocess.Popen(["/usr/bin/python3", "-c", TEXTS], cwd=ROOT, stdout=file, stderr=file)
+    until("every page was read", lambda: "OPEN" in paper.read_text() or window.poll() is not None, 90)
+    shot(f"texts-{os.environ['LANGUAGE']}")
+    window.kill()
+    print(paper.read_text())
+    pages = [line for line in paper.read_text().splitlines() if line.startswith("PAGE")]
+    assert len(pages) == 4 and all(line.endswith(" []") for line in pages), "texts are cut off"
 
 
 def late():
@@ -458,7 +589,7 @@ def late():
     def nothing(what):
         end = time.monotonic() + 2
         while time.monotonic() < end:
-            if composed() or overlay().keys() & {"buddy-window", "buddy-glow"}:
+            if composed() or "buddy-window" in overlay():
                 raise SystemExit(f"FAIL {what} still counts: {overlay()}")
             time.sleep(0.1)
         print(f"ok   {what} changes nothing")
@@ -534,4 +665,5 @@ def pages():
     window.kill()
 
 
-{"session": session, "floating": floating, "switches": switches, "late": late, "states": states, "own": own, "pages": pages}[sys.argv[1]]()
+{"session": session, "floating": floating, "switches": switches, "late": late, "states": states, "own": own, "ending": ending,
+ "details": details, "texts": texts, "pages": pages}[sys.argv[1]]()

@@ -4,10 +4,11 @@ The client starts this process, reads one JSON event per line from standard outp
 writes one JSON command per line. Closing standard input ends the session. The provider
 key comes from the environment and is never part of an event.
 
-Events   stage, live, level, heard, understood, act, delivered, result, click, say, refused,
+Events   early, stage, live, level, heard, understood, act, delivered, result, click, say, refused,
          quota, warn, screens, end
          screens lists the monitors without a picture, {"missing": [{"number": 1, "where":
          "left"}]}, whenever that changes. An unclear position is an empty text.
+         early says that the user can speak already, although the session is not live yet
 Commands {"do": "stop"}, {"do": "mute", "on": true}, {"do": "say", "text": "..."},
          {"do": "cover", "box": [x, y, width, height]} where the client's own window is,
          {"do": "pointer", "at": [x, y]} when the pointer of the user comes to another monitor,
@@ -26,6 +27,7 @@ from contextlib import suppress
 from pathlib import Path
 from types import SimpleNamespace
 
+from .early import Early
 from .monitors import project
 from .unseen import whereabouts
 
@@ -45,16 +47,19 @@ OVERLAY = (
 PATIENCE = 60
 # Estimated dollars per minute of a session. See docs/local.md for the measurements.
 RECOGNITION, VOICE, PLANNER = 0.017, 0.07, 0.30
+# What the details window shows of each answer of the planner.
+PLAN = ("response", "ms", "speaking", "stale", "behind", "heard", "seen", "aim", "steps", "effect", "say", "model")
 CHECKS = {"check": 0.0045, "api": 0.15, "codex": 0.0, "off": 0.0}
 
 
 def models(options):
     """What each part of a session with these options uses: role, model and access."""
-    from .providers import CHECKING, LISTENING, PLANNING, RECOGNIZING, SPEAKING
+    from .providers import CHECKING, LISTENING, RECOGNIZING, SPEAKING, brain
 
     voice = options.get("provider") == "eager"
     used = [("voice", SPEAKING, "api") if voice else ("recognition", RECOGNIZING, "api")]
-    used.append(("planner", PLANNING, options.get("planner")))
+    way, model, _effort = brain(options)
+    used.append(("planner", model, way))
     listener = options.get("listener")
     if listener != "off":
         model = CHECKING if listener == "check" else LISTENING
@@ -131,6 +136,10 @@ class Feed:
             self.write("stage", stage="screens", microphone=data.get("label"))
         elif kind == "desktop":
             self.write("stage", stage="connect", screens=len(data.get("tiles") or [1]))
+        elif kind == "plan":
+            self.write("plan", **{k: data.get(k) for k in PLAN})
+        elif kind == "provider.error":
+            self.write("trouble", text=str(data.get("message"))[:300])
         elif kind == "request":
             self.aims = {data.get("call"): (data.get("args") or {}).get("aim") or ""}
         elif kind == "dispatch":
@@ -210,10 +219,10 @@ def explain(error, name=""):
     return {"code": code, "detail": text or name}
 
 
-async def session(options, write, commands):
+async def session(options, write, commands, early=None):
     from .debug import Trace, watch
     from .local import configuration, worker_command
-    from .providers import PICTURE, Eager
+    from .providers import PICTURE, Eager, brain
     from .report import build
     from .rtc import run
 
@@ -226,15 +235,22 @@ async def session(options, write, commands):
             if channels:
                 raise
     feed = Feed(write, recorder, channels)
+    way, model, effort = brain(options)
     provider = Eager(
+        backend=model,
+        effort=effort,
         voice=options.get("provider") == "eager",
-        planner=options.get("planner", "codex"),
+        planner=way,
         listener=options.get("listener", "check"),
         language=options.get("language", "en"),
         hint=OVERLAY,
         every_key=options.get("keys", True),
         picture=options.get("picture", PICTURE),
+        tuning=options.get("tuning"),
     )
+    if recorder:
+        recorder.event("tuning", provider.tuning)
+        recorder.event("planner", {"through": way, "model": model, "effort": effort})
     if sharp := getattr(provider, "sharp", None):
         sharp.hide(options.get("overlay"))
     provider.tell = feed.tell
@@ -297,6 +313,8 @@ async def session(options, write, commands):
             if do == "typing":
                 free.clear() if command.get("on") else free.set()
                 continue
+            if do == "mute" and command.get("on") and early:
+                early.drop()
             sharp = getattr(provider, "sharp", None)
             if do == "pointer":
                 if sharp:
@@ -310,11 +328,17 @@ async def session(options, write, commands):
                 continue
             if do == "mute":
                 await page.evaluate(
-                    "on => window.mic?.getAudioTracks().forEach(t => { t.enabled = !on; })",
+                    "on => { if (on) window.unheard?.(); window.mic?.getAudioTracks().forEach(t => { t.enabled = !on; }); }",
                     bool(command.get("on")),
                 )
             elif do == "cover":
                 await page.evaluate("r => { window.covered = r; window.cover?.(r); }", mask())
+            elif do == "extend" and type(command.get("seconds")) in (int, float):
+                # At most a day more at once.
+                more = max(0, min(86400, command["seconds"]))
+                left = await page.evaluate("s => window.extend?.(s) ?? null", more)
+                if left is not None:
+                    write("limit", left=left)
             elif do == "say" and isinstance(command.get("text"), str):
                 if feed.own_input():
                     write("refused", text=command["text"][:2000])
@@ -331,6 +355,7 @@ async def session(options, write, commands):
         trace=feed,
         mask=mask,
         yielded=yielded,
+        early=early,
         every_key=options.get("keys", True),
     )
     write("stage", stage="microphone")
@@ -376,6 +401,10 @@ def main():
                 pass
 
     options = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
+    # The user speaks as soon as they can. Everything else takes seconds.
+    early = None
+    if not options.get("demo"):
+        early = Early(options.get("sound"), options.get("microphone"), lambda: write("early"))
     if words := options.get("keywords"):
         os.environ["BUDDY_KEYWORDS"] = ",".join(words)
 
@@ -399,7 +428,7 @@ def main():
             from .demo import play
 
             return await play(write, commands, options)
-        return await session(options, write, commands)
+        return await session(options, write, commands, early)
 
     root = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp")
     name = "buddy-demo.lock" if options.get("demo") else "buddy.lock"
@@ -407,6 +436,8 @@ def main():
         try:
             fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
+            if early:
+                early.close()
             write("end", reason="error", error={"code": "busy", "detail": ""})
             return
         try:
@@ -414,6 +445,8 @@ def main():
         except BaseException as error:  # The client must always learn how it ended.
             result = {"reason": "error", "error": explain(error, type(error).__name__)}
             print(type(error).__name__, error, file=sys.stderr)
+        if early:
+            early.close()
         write("end", **result)
     try:
         out.close()

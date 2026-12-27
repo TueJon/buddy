@@ -1,0 +1,12 @@
+hey-buddy.onnx recognizes the wake word “Hey Buddy”.
+
+It was trained with livekit-wakeword 2.2.0 (https://github.com/livekit/livekit-wakeword) and
+builds on its pretrained encoder livekit-wakeword-encoder-standard, Copyright 2025-2026
+LiveKit, Inc., Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Changed: the
+encoder was trained further on the wake word.
+
+Voices that say the wake word and similar phrases: Piper (https://github.com/rhasspy/piper),
+voices built from VCTK (CC BY 4.0), LibriTTS-R (CC BY 4.0) and Multilingual LibriSpeech
+(CC BY 4.0). Other speech and noise, as livekit-wakeword chooses it: LibriSpeech, FLEURS,
+Common Voice, Multilingual LibriSpeech, MUSAN, the DNS Challenge noise and the MIT room
+impulse responses. No recording of a user of Buddy was used.

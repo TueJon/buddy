@@ -5,13 +5,15 @@ import re
 import unittest
 from pathlib import Path
 
+from buddy.tuning import TABLE
 from buddy.ui import i18n
 
 UI = Path(i18n.__file__).parent
 
 
 def texts():
-    for path in UI.glob("*.py"):
+    yield from (knob.what for knob in TABLE)
+    for path in [*UI.glob("*.py"), UI.parent / "report.py"]:
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "_" and node.args:
                 if isinstance(node.args[0], ast.Constant):

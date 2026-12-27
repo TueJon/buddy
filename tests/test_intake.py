@@ -355,7 +355,7 @@ class EagerRoute(unittest.TestCase):
         order = list(schema["properties"])
         self.assertLess(order.index("on"), order.index("steps"))
         self.assertIn("on", schema["required"])
-        locks = set(schema["properties"]["effect"]["enum"]) - {"local"}
+        locks = set(schema["properties"]["effect"]["enum"]) - {"local", "reaches_people"}
         rules = (Path(sys.modules[Eager.__module__].__file__).parent / "eager.js").read_text()
         for lock in locks:
             self.assertIn(f"    {lock}:", rules)

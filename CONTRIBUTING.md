@@ -11,6 +11,9 @@ BUDDY_CHROME=$(command -v google-chrome) .venv/bin/python -m unittest tests.engi
 tests/shell_rig.sh python3 tests/rig_check.py session   # app and overlay with real clicks
 tests/shell_rig.sh python3 tests/rig_check.py floating  # focus, dragging, refusals, restarts
 tests/shell_rig.sh python3 tests/rig_check.py switches  # what the settings switch off
+tests/shell_rig.sh python3 tests/rig_check.py ending    # more time before the end
+tests/shell_rig.sh python3 tests/rig_check.py details   # the window with every question to the planner
+tests/shell_rig.sh python3 tests/rig_check.py texts     # no text in the preferences is cut off, RIG_LANGUAGE=de for German
 tests/shell_rig.sh python3 tests/rig_check.py late      # an answer to a connection that has ended
 ```
 

@@ -1,5 +1,4 @@
-// Buddy in the Shell: the floating window, a glow at the screen edge, a ripple at
-// each click and a panel icon. It only shows what the app reports and passes on what the
+// Buddy in the Shell: the floating window, a ripple at each click and a panel icon. It only shows what the app reports and passes on what the
 // user presses or types, and during a session on which monitor the pointer is. It never
 // sees the microphone, the screen or a key.
 import Clutter from 'gi://Clutter';
@@ -23,6 +22,7 @@ const Proxy = Gio.DBusProxy.makeProxyWrapper(`<node><interface name="at.jonastue
   <method name="Mute"><arg name="on" type="b" direction="in"/></method>
   <method name="Answer"><arg name="yes" type="b" direction="in"/></method>
   <method name="Say"><arg name="text" type="s" direction="in"/></method>
+  <method name="Extend"><arg name="seconds" type="i" direction="in"/></method>
   <method name="Typing"><arg name="on" type="b" direction="in"/></method>
   <method name="Cover"><arg name="box" type="ai" direction="in"/></method>
   <method name="Pointer"><arg name="at" type="ai" direction="in"/></method>
@@ -35,25 +35,19 @@ const Proxy = Gio.DBusProxy.makeProxyWrapper(`<node><interface name="at.jonastue
 export default class Buddy extends Extension {
     enable() {
         this._window = new FloatingWindow((...args) => this._call(...args));
-        this._glow = new St.Widget({style_class: 'buddy-glow', visible: false, opacity: 0, reactive: false});
-        Main.layoutManager.addTopChrome(this._glow);
         this._buildPanel();
-        this._place();
-        this._monitors = Main.layoutManager.connect('monitors-changed', () => this._place());
         this._watch = Gio.bus_watch_name(Gio.BusType.SESSION, NAME, Gio.BusNameWatcherFlags.NONE,
             () => this._connect(), () => this._disconnect());
     }
 
     disable() {
         Gio.bus_unwatch_name(this._watch);
-        Main.layoutManager.disconnect(this._monitors);
         // The app window takes over again.
         this._call('Hello', []);
         this._disconnect();
         this._window.destroy();
         this._panel.destroy();
-        this._glow.destroy();
-        this._window = this._panel = this._glow = null;
+        this._window = this._panel = null;
     }
 
     _buildPanel() {
@@ -69,14 +63,6 @@ export default class Buddy extends Extension {
         });
         this._panel.visible = false;
         Main.panel.addToStatusArea('buddy', this._panel);
-    }
-
-    _place() {
-        const area = Main.layoutManager.primaryMonitor;
-        if (!area)
-            return;
-        this._glow.set_position(area.x, area.y);
-        this._glow.set_size(area.width, area.height);
     }
 
     // The app ------------------------------------------------------------------
@@ -110,7 +96,6 @@ export default class Buddy extends Extension {
         this._signals?.forEach(id => this._proxy.disconnectSignal(id));
         this._window?.hide();
         this._signals = this._proxy = null;
-        this._light(false);
         this._follow(false);
         this._compose(false);
         this._panel.visible = false;
@@ -126,7 +111,6 @@ export default class Buddy extends Extension {
         this._compose(status.state !== 'idle');
         this._panel.visible = status.state !== 'idle';
         this._panel.accessible_name = `Buddy, ${status.text.show}`;
-        this._light(status.state === 'live' && status.glow);
         this._window.update(status);
         this._follow(status.state === 'live');
     }
@@ -165,19 +149,6 @@ export default class Buddy extends Extension {
         };
         this._pointer = GLib.timeout_add(GLib.PRIORITY_LOW, 250, look);
         look();
-    }
-
-    // Glow and ripple ------------------------------------------------------------
-    _light(on) {
-        if (this._glow._on === on)
-            return;
-        this._glow._on = on;
-        this._glow.remove_all_transitions();
-        this._glow.visible = true;
-        this._glow.ease({
-            opacity: on ? 255 : 0, duration: on ? 260 : 180, mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
-            onComplete: () => { this._glow.visible = on; },
-        });
     }
 
     // Short, because the engine waits until the screen rests before it looks again.

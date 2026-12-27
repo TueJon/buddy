@@ -8,7 +8,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 
 from .. import report
 from . import history
-from .buddy import unseen
+from .buddy import MORE, longer, unseen
 from .i18n import _
 from .orb import Orb
 from .settings import problems
@@ -27,11 +27,6 @@ EXAMPLES = {
         ("view-dual-symbolic", "Leg den Browser nach links und die Notizen nach rechts"),
         ("mail-unread-symbolic", "Schreib Anna, dass ich zehn Minuten später komme"),
     ],
-}
-STAGES = {
-    "microphone": _("Checking your microphone. Say something."),
-    "screens": _("Connecting your screens"),
-    "connect": _("Almost there"),
 }
 ERRORS = {
     "key": (_("OpenAI does not accept the key"), _("Check the key in Preferences → Account.")),
@@ -68,6 +63,7 @@ class Window(Adw.ApplicationWindow):
         menu = Gio.Menu()
         menu.append(_("Preferences"), "app.preferences")
         menu.append(_("Models and Providers"), "app.models")
+        menu.append(_("What Buddy sees and decides"), "app.details")
         menu.append(_("Show introduction"), "app.welcome")
         menu.append(_("Keyboard Shortcuts"), "app.shortcuts")
         menu.append(_("About Buddy"), "app.about")
@@ -142,6 +138,13 @@ class Window(Adw.ApplicationWindow):
         self.question = Gtk.Revealer(
             child=Adw.Clamp(child=card, maximum_size=640), transition_type=Gtk.RevealerTransitionType.SLIDE_UP
         )
+        self.ends = label("", "heading", "numeric", xalign=0, hexpand=True)
+        more = [button(longer(s), lambda s=s: self.buddy.extend(s), "pill") for s in MORE]
+        time_card = box(self.ends, *more, spacing=10, margin_start=14, margin_end=14)
+        time_card.add_css_class("buddy-question")
+        self.ending = Gtk.Revealer(
+            child=Adw.Clamp(child=time_card, maximum_size=640), transition_type=Gtk.RevealerTransitionType.SLIDE_UP
+        )
         self.status = box(self.state, self.clock, spacing=8, halign=Gtk.Align.CENTER, margin_bottom=8)
         self.unseen = label(
             "", "caption", "dim-label", justify=Gtk.Justification.CENTER, max_width_chars=70, margin_bottom=8
@@ -176,7 +179,7 @@ class Window(Adw.ApplicationWindow):
         bar = box(self.mic, self.entry, stop, spacing=10)
         bar.add_css_class("buddy-bar")
         self.controls = Gtk.Revealer(child=Adw.Clamp(child=bar, maximum_size=640), transition_type=Gtk.RevealerTransitionType.SLIDE_UP)
-        return box(self.banner, self.top, self.status, self.unseen, self.scroll, self.question, self.controls, vertical=True)
+        return box(self.banner, self.top, self.status, self.unseen, self.scroll, self.ending, self.question, self.controls, vertical=True)
 
     def on_scrolled(self, edge):
         self.follow = edge.get_value() >= edge.get_upper() - edge.get_page_size() - 60
@@ -278,12 +281,12 @@ class Window(Adw.ApplicationWindow):
         self.title.set_text(
             _("What can I do for you?") if not busy
             else _("Stopping") if buddy.state == "ending"
-            else _("Getting ready") if buddy.state == "starting"
+            else buddy.preparing[0] if buddy.state == "starting"
             else _("I'm listening")
         )
         self.subtitle.set_text(
             _("Speak naturally. Buddy clicks and types while you are still talking.") if not busy
-            else STAGES.get(buddy.stage, "") if buddy.state == "starting"
+            else buddy.preparing[1] if buddy.state == "starting"
             else _("Say what you need. “Stop” ends the session.") if buddy.state == "live"
             else ""
         )
@@ -300,10 +303,11 @@ class Window(Adw.ApplicationWindow):
         lock = buddy.question and buddy.question.get("lock")
         if lock:
             self.question_text.set_text({
-                "deletes": _("May I delete this?"), "reaches_people": _("May I send this?"),
+                "deletes": _("May I delete this?"),
                 "approves": _("May I confirm this?"), "buys": _("May I buy this?"),
             }.get(lock, _("May I do this?")))
         self.question.set_reveal_child(bool(lock))
+        self.ending.set_reveal_child(buddy.soon)
         if busy and not self.ticking:
             self.ticking = GLib.timeout_add(500, self.tick)
             self.tick()
@@ -315,10 +319,10 @@ class Window(Adw.ApplicationWindow):
             self.clock.set_text("")
             return False
         if buddy.live_at:
-            left = buddy.limit and buddy.limit - buddy.elapsed
             text = clock(buddy.elapsed)
-            if left and left <= 60:
-                text = _("{time} left").format(time=clock(max(0, left)))
+            if buddy.soon:
+                self.ends.set_text(_("The session ends in {time}.").format(time=clock(buddy.left)))
+                text = _("{time} left").format(time=clock(buddy.left))
             self.clock.set_text(f"{text} · ≈ ${buddy.cost:.2f}")
         return True
 
@@ -336,13 +340,20 @@ class Window(Adw.ApplicationWindow):
     def on_ended(self, buddy, reason, detail):
         if reason and reason != "timeout":
             return self.explain(reason, detail)
-        self.toast(
+        text = (
             _("Time is up. The session has ended.") if reason == "timeout"
             else _("Stopped. Microphone and screens are no longer shared.")
         )
+        if not buddy.record or not buddy.items:
+            return self.toast(text)
+        folder = buddy.record
+        self.toast(text, _("Go through it"), lambda: self.open_report(folder))
 
-    def toast(self, text):
-        self.toasts.add_toast(Adw.Toast(title=text, timeout=4))
+    def toast(self, text, more="", action=None):
+        toast = Adw.Toast(title=text, timeout=12 if action else 4, button_label=more or None)
+        if action:
+            toast.connect("button-clicked", lambda *_: action())
+        self.toasts.add_toast(toast)
 
     def explain(self, code, detail=""):
         title, body = ERRORS.get(code, ERRORS["unknown"])
@@ -412,8 +423,5 @@ class Window(Adw.ApplicationWindow):
         view.add_top_bar(header)
         if record.get("record"):
             folder = Path(record["record"])
-            header.pack_start(icon_button(
-                "folder-open-symbolic", _("Open the report"),
-                lambda: self.open_report(folder),
-            ))
+            header.pack_start(button(_("Go through it"), lambda: self.open_report(folder)))
         Adw.Dialog(child=view, title=when, content_width=560, content_height=640).present(self)

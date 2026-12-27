@@ -127,14 +127,47 @@ async def run(
     if local:
         env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
 
-    def finish():
-        used = provider.used = provider.close()
+    warming = feeding = None
+
+    async def finish():
+        provider.over = True
+        await asyncio.gather(warming, return_exceptions=True)
+        used = provider.used = await asyncio.to_thread(provider.close)
         if used and None not in used:
             print(
                 f"Codex-Kontingent · vorher {used[0]} % · jetzt {used[1]} %", flush=True
             )
 
+    # The desktop needs a moment too, and it does not depend on the microphone.
+    proc = None
+    early = getattr(local, "early", None)
+
+    async def work():
+        return await asyncio.create_subprocess_exec(
+            *worker,
+            start_new_session=bool(local),
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            limit=16_000_000,
+            env=env,
+        )
+
+    async def abandon():
+        """The session ended before it began."""
+        if proc and proc.returncode is None:
+            proc.stdin.close()
+            with suppress(ProcessLookupError):
+                proc.terminate()
+            try:
+                await asyncio.wait_for(proc.wait(), 2)
+            except TimeoutError:
+                proc.kill()
+                await proc.wait()
+
     async with async_playwright() as pw, AsyncExitStack() as stack:
+        stack.push_async_callback(abandon)
+        if local and microphone and not getattr(local, "mic_check", False):
+            proc = await work()
         browser = await pw.chromium.launch(
             executable_path=os.getenv("BUDDY_CHROME"),
             chromium_sandbox=True,
@@ -203,14 +236,7 @@ async def run(
             microphone and await page.evaluate("Boolean(window.cancelled)")
         ):
             return {"stopped": "cancelled"}
-        proc = await asyncio.create_subprocess_exec(
-            *worker,
-            start_new_session=bool(local),
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            limit=16_000_000,
-            env=env,
-        )
+        proc = proc or await work()
         reply = expected = None
         floor = 0
         serial = count(1)
@@ -293,7 +319,7 @@ async def run(
         loop = asyncio.get_running_loop()
         camera = Camera(order)
         # What the worker said before the page could show it.
-        early = []
+        first = []
 
         async def handle(data):
             if "v" in data:
@@ -317,10 +343,10 @@ async def run(
                     data = json.loads(line)
                     if "still" in data:
                         camera.take(data)
-                    elif early is None:
+                    elif first is None:
                         await handle(data)
                     else:
-                        early.append(data)
+                        first.append(data)
             finally:
                 camera.close()
 
@@ -347,7 +373,7 @@ async def run(
                 "tell",
                 lambda text, lock=None: asyncio.to_thread(provider.tell, text, lock),
             )
-        reader = None
+        reader = failed = None
         shown = False
         try:
             raw = await asyncio.wait_for(proc.stdout.readline(), 100 if local else 8)
@@ -387,8 +413,10 @@ async def run(
                     ready["height"], ready.get("tiles"), ready.get("missing", ())
                 )
                 if hasattr(provider, "prepare"):
-                    await asyncio.to_thread(provider.prepare)
-                    stack.callback(finish)
+                    # The first words come later than the call, so both can start now.
+                    provider.warmed.clear()
+                    warming = asyncio.create_task(asyncio.to_thread(provider.prepare))
+                    stack.push_async_callback(finish)
                 if trace:
                     trace.event("configuration", session)
             if stop.is_set():
@@ -405,6 +433,7 @@ async def run(
                     "tiles": ready.get("tiles"),
                     "places": ready.get("places"),
                     "missing": ready.get("missing", []),
+                    "early": bool(early and early.useful),
                     "height": ready.get("height", 900),
                     "mask": local.mask(ready) if hasattr(local, "mask") else None,
                     "seconds": local.seconds if local else 60,
@@ -412,9 +441,11 @@ async def run(
                 },
             )
             shown = True
-            while early:
-                await handle(early.pop(0))
-            early = None
+            if early:
+                feeding = asyncio.create_task(early.feed(page))
+            while first:
+                await handle(first.pop(0))
+            first = None
             cycles = count() if local else range(240 if microphone or task else 140)
             reason = "finished"
             started = asyncio.get_running_loop().time()
@@ -426,6 +457,9 @@ async def run(
                     break
                 except TimeoutError:
                     pass
+                if warming and warming.done() and (failed := warming.exception()):
+                    reason = "error"
+                    break
                 state = await page.evaluate("({...stats,now:performance.now()})")
                 if observe:
                     observe(state)
@@ -472,9 +506,14 @@ async def run(
             result = await page.evaluate("stats")
             if trace:
                 trace.event("summary", result)
+            if failed:
+                raise failed
             return result
         finally:
             proc.stdin.close()
+            if feeding:
+                feeding.cancel()
+                await asyncio.gather(feeding, return_exceptions=True)
             if trace:
                 try:
                     await asyncio.wait_for(

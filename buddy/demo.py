@@ -35,8 +35,11 @@ SCRIPT = {
         ("act", "Write the message", [
             {"kind": "type", "text": "Shall we meet at the Lower Belvedere at two?"}
         ]),
-        ("say", "Send “Shall we meet at the Lower Belvedere at two?” to Anna?", "reaches_people"),
         ("act", "Send the message", [{"kind": "key", "text": "enter"}]),
+        ("heard", " and delete the old note about it"),
+        ("act", "Select the old note", [{"kind": "click", "x": 300, "y": 420}]),
+        ("say", "Delete the note “Belvedere, maybe Sunday”?", "deletes"),
+        ("act", "Delete the note", [{"kind": "key", "text": "delete"}]),
     ],
     "de": [
         ("heard", "Öffne den Browser und such die Öffnungszeiten vom Belvedere"),
@@ -62,8 +65,11 @@ SCRIPT = {
         ("act", "Nachricht schreiben", [
             {"kind": "type", "text": "Treffen wir uns um zwei beim Unteren Belvedere?"}
         ]),
-        ("say", "„Treffen wir uns um zwei beim Unteren Belvedere?“ an Anna schicken?", "reaches_people"),
         ("act", "Nachricht abschicken", [{"kind": "key", "text": "enter"}]),
+        ("heard", " und lösch die alte Notiz dazu"),
+        ("act", "Alte Notiz auswählen", [{"kind": "click", "x": 300, "y": 420}]),
+        ("say", "Die Notiz „Belvedere, vielleicht Sonntag“ löschen?", "deletes"),
+        ("act", "Notiz löschen", [{"kind": "key", "text": "delete"}]),
     ],
 }
 
@@ -72,7 +78,7 @@ async def play(write, commands, options):
     pace = options.get("pace", 1.0)
     loud = 0.0
     muted = False
-    hands = 0.0
+    hands = ends = 0.0
     log = os.environ.get("BUDDY_DEMO_LOG")
     said, free = asyncio.Event(), asyncio.Event()
     free.set()
@@ -87,7 +93,7 @@ async def play(write, commands, options):
             await asyncio.sleep(0.08)
 
     async def obey():
-        nonlocal muted
+        nonlocal muted, ends
         while command := await commands.get():
             if log:
                 with open(log, "a", encoding="utf-8") as file:
@@ -98,6 +104,9 @@ async def play(write, commands, options):
                 muted = bool(command.get("on"))
             elif command.get("do") == "typing":
                 free.clear() if command.get("on") else free.set()
+            elif command.get("do") == "extend" and ends:
+                ends += command["seconds"]
+                write("limit", left=ends - time.monotonic())
             elif command.get("do") == "say" and time.monotonic() < hands:
                 # The same rule as in the real service.
                 write("refused", text=command["text"])
@@ -107,11 +116,14 @@ async def play(write, commands, options):
         stop.set()
 
     async def script():
-        nonlocal loud, hands
+        nonlocal loud, hands, ends
+        number = 0
+        write("early")
         for stage in ("microphone", "screens", "connect"):
             write("stage", stage=stage)
             await asyncio.sleep(0.5 * pace)
         write("live", seconds=options.get("seconds") or None, record=None)
+        ends = time.monotonic() + options["seconds"] if options.get("seconds") else 0.0
         await asyncio.sleep(0.8 * pace)
         for kind, text, *rest in SCRIPT[options.get("language", "en")]:
             if kind == "heard":
@@ -122,6 +134,9 @@ async def play(write, commands, options):
                 loud = 0.0
             elif kind == "act":
                 await free.wait()
+                number += 1
+                write("plan", response=f"plan{number}", ms=random.randint(900, 1900), speaking=False, stale=False,
+                      behind=0, heard="", seen=text, aim=text, steps=[s.get("text") or s["kind"] for s in rest[0]], effect="local", say="")
                 hands = math.inf
                 write("act", aim=text, steps=rest[0])
                 if rest[0][0]["kind"] == "click":
