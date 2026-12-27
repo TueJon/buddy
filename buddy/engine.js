@@ -12,7 +12,7 @@
 // and emits ready, heard, speech, begin, call, idle, usage, closed and error.
 //
 // Media never waits for a tool. Generations, scope, scene checks and stop stay here.
-async (params, adapter, speech) => {
+async (params, adapter, speech, early) => {
   const now = () => performance.now();
   const ac = window.micContext || new AudioContext();
   await ac.resume();
@@ -744,6 +744,56 @@ async (params, adapter, speech) => {
     };
     source.start();
   };
+  // What was said while the session was starting comes first, then the microphone itself.
+  const direct = () => ac.createMediaStreamSource(window.mic).connect(voice);
+  let line = params.early ? early() : null, fed = -Infinity;
+  window.early = sound => {
+    if (!line || closing) return false;
+    const bytes = Uint8Array.from(atob(sound), c => c.charCodeAt(0));
+    line.push(Float32Array.from(new Int16Array(bytes.buffer), v => v / 32768));
+    fed = now();
+    return true;
+  };
+  function catchUp() {
+    // A context of its own rate, so that the pieces join without a gap.
+    const old = new AudioContext({sampleRate:16000}), way = old.createMediaStreamDestination();
+    ac.createMediaStreamSource(way.stream).connect(voice);
+    const began = now(), late = line.left;
+    let next = 0, empty = false, ended = false;
+    fed = now();
+    const timer = setInterval(() => {
+      if (closing || !line) return finish();
+      while (next < old.currentTime + 0.15) {
+        const piece = line.next();
+        empty = !piece;
+        if (empty) break;
+        const buffer = old.createBuffer(1, piece.length, 16000), node = old.createBufferSource();
+        buffer.copyToChannel(piece, 0);
+        node.buffer = buffer;
+        node.connect(way);
+        next = Math.max(next, old.currentTime + 0.03);
+        node.start(next);
+        next += piece.length / 16000;
+      }
+      // The change to the microphone itself falls into a pause, where nobody hears it.
+      if (line.left < 0.25 && line.rests) return finish();
+      if (!empty || now() - fed < 500) return;
+      // Nothing more comes. A little silence pushes the last sound out.
+      if (ended) return finish();
+      ended = true;
+      line.push(new Float32Array(1600));
+    }, 20);
+    function finish() {
+      clearInterval(timer);
+      line = null;
+      if (closing) return void old.close();
+      trace?.event("caught.up", {late:Math.round(1000 * late), ms:Math.round(now() - began)});
+      direct();
+      setTimeout(() => old.close(), 1000);
+    }
+  }
+  // The user does not want to be heard, so what waits is forgotten too.
+  window.unheard = () => { line = null; };
   const stream = canvas.captureStream(0);
   const feed = stream.getVideoTracks()[0];
   feed.contentHint = "detail";
@@ -824,7 +874,7 @@ async (params, adapter, speech) => {
         until(now() + params.seconds * 1000);
       }
       if (params.audio) setTimeout(() => { stats.start = now(); play(params.audio, "end"); }, 550);
-      else if (window.mic) ac.createMediaStreamSource(window.mic).connect(voice);
+      else if (window.mic) line ? catchUp() : direct();
     } else if (type === "heard") heard(data);
     else if (type === "speech") {
       const before = speech.claims(stats.spoken);

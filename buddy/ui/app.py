@@ -22,7 +22,7 @@ from .settings import ROOT, Settings
 from .wake import Wake, autostart
 from .welcome import Welcome
 from .widgets import outcome
-from .window import STAGES, Window
+from .window import Window
 
 EXTENSION = "buddy@jonastuechler.at"
 STEPS = 12
@@ -172,7 +172,7 @@ class Application(Adw.Application):
     def on_woken(self):
         if not self.buddy.busy:
             self.called = True
-            self.buddy.start()
+            self.buddy.start(self.wake.take())
             if not self.has_overlay() and self.buddy.busy:
                 self.activate()
 
@@ -256,7 +256,7 @@ class Application(Adw.Application):
             "notice": self.notice(),
             "steps": steps,
             "hands": buddy.hands,
-            "stage": STAGES.get(buddy.stage, "") if buddy.state == "starting" else "",
+            "stage": buddy.preparing[1] if buddy.state == "starting" else "",
             "muted": buddy.muted,
             "began": int(buddy.live_at or 0),
             "now": int(time.time()),
@@ -268,7 +268,7 @@ class Application(Adw.Application):
             "places": self.settings["places"],
             "glow": self.settings["glow"],
             "text": {
-                "ready": _("I'm listening"), "starting": _("Getting ready"), "ending": _("Stopping"),
+                "ready": _("I'm listening"), "starting": buddy.preparing[0], "ending": _("Stopping"),
                 "muted": _("Microphone muted"), "yes": _("Yes"), "no": _("No"),
                 "stop": _("Stop"), "mute": _("Mute the microphone"), "show": _("Open window"),
                 "unmute": _("Switch the microphone on"), "type": _("Type to Buddy"), "send": _("Send"),

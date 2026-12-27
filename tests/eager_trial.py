@@ -81,7 +81,7 @@ def worker():
         def __init__(self):
             self.session = "/synthetic"
             self.trace = False
-            self.tiles = arrange([(1, {"size": (1920, 1080)})])
+            self.tiles, self.real = arrange([(1, {"size": (1920, 1080)})]), {}
             self.closed = threading.Event()
             self.video_height = 810
 

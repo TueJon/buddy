@@ -37,7 +37,7 @@ def worker():
             import os
 
             self.trace = os.getenv("BUDDY_TRACE_INPUT") == "1"
-            self.tiles = arrange([(1, {"size": (1920, 1080)})])
+            self.tiles, self.real = arrange([(1, {"size": (1920, 1080)})]), {}
             self.closed = threading.Event()
             self.video_height = 810
 

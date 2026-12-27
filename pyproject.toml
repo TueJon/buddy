@@ -24,7 +24,7 @@ buddy-terminal = "buddy.session:main"
 packages = ["buddy", "buddy.providers", "buddy.ui", "buddy.wake"]
 
 [tool.setuptools.package-data]
-buddy = ["call.js", "debug.js", "engine.js", "speech.js"]
+buddy = ["call.js", "debug.js", "early.js", "engine.js", "speech.js"]
 "buddy.providers" = ["*.js"]
 "buddy.ui" = ["*.css"]
 "buddy.wake" = ["*.onnx", "NOTICE"]

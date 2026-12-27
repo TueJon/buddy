@@ -5,6 +5,9 @@ compares the sound of the last seconds with the wake word and forgets it again. 
 transcribes nothing, stores nothing and has no network code. While the room is quiet it only
 measures the volume.
 
+After the name it hands the sound that follows to the session through the pipe ``sound``,
+until the session closes it. So nothing is lost while the session starts.
+
 python -m buddy.wake '{"microphone": "", "threshold": 0.3}'   prints one JSON line per event
 """
 
@@ -15,6 +18,7 @@ import signal
 import subprocess
 import sys
 from collections import deque
+from contextlib import suppress
 from pathlib import Path
 
 from ..pulse import selected_source
@@ -24,6 +28,7 @@ RATE = 16000
 CHUNK = 1280  # 80 ms, one step of the model
 KEEP = 13  # steps of sound kept while it is quiet, 1 s
 QUIET = 25  # steps without a voice until it only measures the volume again, 2 s
+HOLD = 750  # steps of sound handed to the session at most, 1 minute
 SETTLE = 25  # steps of silence the model is used to before a sound
 
 
@@ -100,6 +105,16 @@ def write(event, **more):
     print(json.dumps({"e": event, **more}), flush=True)
 
 
+def hand(recorder, block, pipe):
+    """What follows the name belongs to the session. It closes the pipe when it has its own."""
+    with suppress(OSError), os.fdopen(pipe, "wb", buffering=0) as sound:
+        for _ in range(HOLD):
+            if len(block) < CHUNK * 2:
+                break
+            sound.write(block)
+            block = recorder.stdout.read(CHUNK * 2)
+
+
 def main():
     options = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
     threshold = options.get("threshold", 0.3)
@@ -125,7 +140,10 @@ def main():
                 break
             score = ear.hear(ear.np.frombuffer(block, ear.np.int16))
             if score is not None and score >= threshold:
-                return write("woken", score=round(score, 3))
+                write("woken", score=round(score, 3))
+                if options.get("sound"):
+                    hand(recorder, block, options["sound"])
+                return
         write("error", code="microphone")
     finally:
         recorder.kill()

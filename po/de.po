@@ -217,6 +217,12 @@ msgstr "Was kann ich für dich tun?"
 msgid "Stopping"
 msgstr "Wird beendet"
 
+msgid "You can speak already"
+msgstr "Du kannst schon sprechen"
+
+msgid "Buddy is still getting ready and keeps every word."
+msgstr "Buddy lädt noch und merkt sich jedes Wort."
+
 msgid "Getting ready"
 msgstr "Wird vorbereitet"
 

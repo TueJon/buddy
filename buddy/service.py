@@ -4,10 +4,11 @@ The client starts this process, reads one JSON event per line from standard outp
 writes one JSON command per line. Closing standard input ends the session. The provider
 key comes from the environment and is never part of an event.
 
-Events   stage, live, level, heard, understood, act, delivered, result, click, say, refused,
+Events   early, stage, live, level, heard, understood, act, delivered, result, click, say, refused,
          quota, warn, screens, end
          screens lists the monitors without a picture, {"missing": [{"number": 1, "where":
          "left"}]}, whenever that changes. An unclear position is an empty text.
+         early says that the user can speak already, although the session is not live yet
 Commands {"do": "stop"}, {"do": "mute", "on": true}, {"do": "say", "text": "..."},
          {"do": "cover", "box": [x, y, width, height]} where the client's own window is,
          {"do": "pointer", "at": [x, y]} when the pointer of the user comes to another monitor,
@@ -26,6 +27,7 @@ from contextlib import suppress
 from pathlib import Path
 from types import SimpleNamespace
 
+from .early import Early
 from .monitors import project
 from .unseen import whereabouts
 
@@ -221,7 +223,7 @@ def explain(error, name=""):
     return {"code": code, "detail": text or name}
 
 
-async def session(options, write, commands):
+async def session(options, write, commands, early=None):
     from .debug import Trace, watch
     from .local import configuration, worker_command
     from .providers import PICTURE, Eager, brain
@@ -319,6 +321,8 @@ async def session(options, write, commands):
             if do == "typing":
                 free.clear() if command.get("on") else free.set()
                 continue
+            if do == "mute" and command.get("on") and early:
+                early.drop()
             sharp = getattr(provider, "sharp", None)
             if do == "pointer":
                 if sharp:
@@ -332,7 +336,7 @@ async def session(options, write, commands):
                 continue
             if do == "mute":
                 await page.evaluate(
-                    "on => window.mic?.getAudioTracks().forEach(t => { t.enabled = !on; })",
+                    "on => { if (on) window.unheard?.(); window.mic?.getAudioTracks().forEach(t => { t.enabled = !on; }); }",
                     bool(command.get("on")),
                 )
             elif do == "cover":
@@ -359,6 +363,7 @@ async def session(options, write, commands):
         trace=feed,
         mask=mask,
         yielded=yielded,
+        early=early,
         every_key=options.get("keys", True),
     )
     write("stage", stage="microphone")
@@ -404,6 +409,10 @@ def main():
                 pass
 
     options = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
+    # The user speaks as soon as they can. Everything else takes seconds.
+    early = None
+    if not options.get("demo"):
+        early = Early(options.get("sound"), options.get("microphone"), lambda: write("early"))
     if words := options.get("keywords"):
         os.environ["BUDDY_KEYWORDS"] = ",".join(words)
 
@@ -427,7 +436,7 @@ def main():
             from .demo import play
 
             return await play(write, commands, options)
-        return await session(options, write, commands)
+        return await session(options, write, commands, early)
 
     root = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp")
     name = "buddy-demo.lock" if options.get("demo") else "buddy.lock"
@@ -435,6 +444,8 @@ def main():
         try:
             fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
+            if early:
+                early.close()
             write("end", reason="error", error={"code": "busy", "detail": ""})
             return
         try:
@@ -442,6 +453,8 @@ def main():
         except BaseException as error:  # The client must always learn how it ended.
             result = {"reason": "error", "error": explain(error, type(error).__name__)}
             print(type(error).__name__, error, file=sys.stderr)
+        if early:
+            early.close()
         write("end", **result)
     try:
         out.close()

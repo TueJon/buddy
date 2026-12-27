@@ -28,11 +28,6 @@ EXAMPLES = {
         ("mail-unread-symbolic", "Schreib Anna, dass ich zehn Minuten später komme"),
     ],
 }
-STAGES = {
-    "microphone": _("Checking your microphone. Say something."),
-    "screens": _("Connecting your screens"),
-    "connect": _("Almost there"),
-}
 ERRORS = {
     "key": (_("OpenAI does not accept the key"), _("Check the key in Preferences → Account.")),
     "quota": (_("The limit of your OpenAI account is reached"), _("Raise it at platform.openai.com or wait a moment.")),
@@ -286,12 +281,12 @@ class Window(Adw.ApplicationWindow):
         self.title.set_text(
             _("What can I do for you?") if not busy
             else _("Stopping") if buddy.state == "ending"
-            else _("Getting ready") if buddy.state == "starting"
+            else buddy.preparing[0] if buddy.state == "starting"
             else _("I'm listening")
         )
         self.subtitle.set_text(
             _("Speak naturally. Buddy clicks and types while you are still talking.") if not busy
-            else STAGES.get(buddy.stage, "") if buddy.state == "starting"
+            else buddy.preparing[1] if buddy.state == "starting"
             else _("Say what you need. “Stop” ends the session.") if buddy.state == "live"
             else ""
         )

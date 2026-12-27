@@ -118,6 +118,7 @@ async def play(write, commands, options):
     async def script():
         nonlocal loud, hands, ends
         number = 0
+        write("early")
         for stage in ("microphone", "screens", "connect"):
             write("stage", stage=stage)
             await asyncio.sleep(0.5 * pace)

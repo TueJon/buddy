@@ -19,7 +19,7 @@ When you open the introduction or change the key, the app asks OpenAI once wheth
 
 This is off until you switch it on under Preferences, General. No wake word works without a microphone that is on, so then the microphone is on whenever no session runs and the screen is not locked, and GNOME shows that.
 
-The sound goes to a small program on this computer. It compares the last few seconds with the sound of the wake word and forgets them. It writes nothing down, does not turn speech into text and has no code that uses the network. Only when it hears the name does a session start, and from then on the section above applies. If nobody says anything in the first 20 seconds, the session ends again.
+The sound goes to a small program on this computer. It compares the last few seconds with the sound of the wake word and forgets them. It writes nothing down, does not turn speech into text and has no code that uses the network. Only when it hears the name does a session start, and from then on the section above applies. What you say while the session gets ready is kept in memory and sent as soon as the connection stands. If the session does not start, or you mute the microphone before, it is thrown away. If nobody says anything in the first 20 seconds, the session ends again.
 
 It can mistake something else for its name, such as a voice on television. Then a session starts that you did not ask for.
 

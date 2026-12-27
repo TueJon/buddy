@@ -1,13 +1,21 @@
 """The wake word: the listener itself and when the app lets it listen. No microphone is opened."""
 
+import asyncio
+import base64
+import io
+import json
+import os
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from buddy import wake as listener
+from buddy.early import BLOCK, Early
 
 try:
     from gi.repository import GLib
@@ -55,11 +63,97 @@ class EarTest(unittest.TestCase):
             self.assertGreater(max(ear.hear(b) or 0 for b in blocks), 0.5, name)
 
 
+class EarlyTest(unittest.TestCase):
+    """The sound between the name and the session."""
+
+    def wait(self, check):
+        end = time.monotonic() + 3
+        while not check() and time.monotonic() < end:
+            time.sleep(0.005)
+        return check()
+
+    def test_everything_reaches_the_page_in_order_until_it_has_enough(self):
+        source, there = os.pipe()
+        begun = []
+        early = Early(source, begun=lambda: begun.append(1))
+        blocks = [bytes([n]) * BLOCK for n in range(5)]
+        for block in blocks:
+            os.write(there, block)
+        self.assertTrue(self.wait(lambda: len(early.blocks) == 5))
+        self.assertEqual(begun, [1])
+        got = []
+
+        class Page:
+            async def evaluate(self, _script, sound):
+                got.append(base64.b64decode(sound))
+                if len(got) == 1:
+                    os.write(there, bytes([9]) * BLOCK)
+                return len(got) < 2
+
+        asyncio.run(early.feed(Page()))
+        self.assertEqual(b"".join(got), b"".join(blocks) + bytes([9]) * BLOCK)
+        # Who recorded it learns that nobody listens any more.
+        os.write(there, bytes(BLOCK))
+        self.assertTrue(self.wait(lambda: not early.useful or not early.blocks))
+        with self.assertRaises(BrokenPipeError):
+            for _ in range(100):
+                os.write(there, bytes(BLOCK))
+                time.sleep(0.01)
+        os.close(there)
+
+    def test_what_was_said_is_forgotten_when_the_user_mutes(self):
+        source, there = os.pipe()
+        early = Early(source)
+        os.write(there, bytes(BLOCK) * 3)
+        self.assertTrue(self.wait(lambda: len(early.blocks) == 3))
+        early.drop()
+        self.assertFalse(early.useful)
+        os.close(there)
+
+    def test_without_a_microphone_the_session_starts_as_before(self):
+        with patch("buddy.early.selected_source", return_value=None):
+            early = Early()
+            self.assertTrue(self.wait(lambda: not early.useful))
+
+    def test_the_service_keeps_the_sound_from_its_first_moment(self):
+        source, there = os.pipe()
+        code = (
+            "import json, sys, asyncio; from buddy import service\n"
+            "async def session(options, write, commands, early):\n"
+            "    while len(early.blocks) < 2: await asyncio.sleep(0.01)\n"
+            "    return {'reason': 'finished', 'actions': len(early.blocks)}\n"
+            "service.session = session\nservice.main()"
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            os.write(there, bytes(BLOCK) * 2)
+            done = subprocess.run(
+                [sys.executable, "-c", code, json.dumps({"sound": source})], pass_fds=[source], stdin=subprocess.PIPE,
+                env={**os.environ, "XDG_RUNTIME_DIR": folder}, capture_output=True, text=True, timeout=20, check=False,
+            )
+        os.close(source)
+        os.close(there)
+        events = [json.loads(line) for line in done.stdout.splitlines()]
+        self.assertEqual([e["e"] for e in events], ["early", "end"], done.stderr)
+        self.assertEqual(events[-1]["actions"], 2)
+
+    def test_the_listener_hands_over_what_follows_the_name(self):
+        source, there = os.pipe()
+        sound = [bytes([n]) * listener.CHUNK * 2 for n in range(4)]
+        recorder = SimpleNamespace(stdout=io.BytesIO(b"".join(sound[1:])))
+        listener.hand(recorder, sound[0], there)
+        with os.fdopen(source, "rb") as pipe:
+            self.assertEqual(pipe.read(), b"".join(sound))
+
+
 # Stands in for the listener: says what it was asked for and then what the test wants.
 FAKE = """import json, sys, time
 print(json.dumps({"e": "listening"}), flush=True)
 time.sleep(float(sys.argv[1]))
 print(json.dumps({"e": sys.argv[2]}), flush=True)
+if sys.argv[2] == "woken":
+    import os
+    os.write(json.loads(sys.argv[3])["sound"], b"after the name")
+    sys.exit()
 time.sleep(30)"""
 
 
@@ -107,6 +201,20 @@ class WakeTest(unittest.TestCase):
         self.assertTrue(self.run_until(lambda: self.woken))
         self.assertEqual(self.woken, [False])
         self.assertFalse(ears.listening)
+
+    def test_the_sound_after_the_name_goes_to_the_session(self):
+        ears, sound = self.make(0.05, "woken"), []
+
+        def woken(_ears):
+            sound.append(ears.take())
+            ears.update(busy=True)
+
+        ears.connect("woken", woken)
+        ears.update(wanted=True)
+        self.assertTrue(self.run_until(lambda: sound))
+        with os.fdopen(sound[0], "rb") as pipe:
+            self.assertEqual(pipe.read(), b"after the name")
+        self.assertIsNone(ears.sound)
 
     def test_another_choice_counts_at_once(self):
         ears = self.make(30, "none")

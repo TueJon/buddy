@@ -1,5 +1,6 @@
 """Keeps the wake word process running while no session does, and at login."""
 
+import fcntl
 import json
 import os
 import subprocess
@@ -13,6 +14,8 @@ from .settings import ROOT, engine_python
 AUTOSTART = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "autostart/at.jonastuechler.Buddy.desktop"
 # On 14 hours of read German without a pause they started by mistake 0.2, 0.5 and 2 times an hour.
 THRESHOLDS = {"careful": 0.5, "normal": 0.3, "eager": 0.2}
+# Bytes the pipe to the session can hold, half a minute of sound.
+ROOM = 1 << 20
 LOCK = "org.gnome.ScreenSaver"
 
 
@@ -54,6 +57,8 @@ class Wake(GObject.Object):
         self.wanted = self.busy = self.locked = False
         self.process, self.problem, self.asked = None, "", None
         self.tries, self.began, self.again = 0, 0.0, 0
+        # The end of a pipe from which the sound after the name comes.
+        self.sound = None
 
     def watch_lock(self, bus):
         bus.signal_subscribe(
@@ -96,15 +101,34 @@ class Wake(GObject.Object):
         launcher.setenv("PYTHONPATH", str(ROOT), True)
         command = self.command or [engine_python(), "-m", "buddy.wake"]
         self.began = time.monotonic()
+        self.hush()
+        self.sound, there = os.pipe()
         try:
-            self.process = launcher.spawnv([*command, json.dumps(self.asked)])
+            fcntl.fcntl(there, fcntl.F_SETPIPE_SZ, ROOM)
+        except OSError:
+            pass  # Then it holds two seconds.
+        launcher.take_fd(there, 3)
+        try:
+            self.process = launcher.spawnv([*command, json.dumps({**self.asked, "sound": 3})])
         except GLib.Error:
             return self.failed("missing")
+        finally:
+            launcher.close()
         reader = Gio.DataInputStream.new(self.process.get_stdout_pipe())
         reader.read_line_async(GLib.PRIORITY_DEFAULT, None, self.line, self.process)
         return False
 
+    def take(self):
+        """The sound after the name, for the session. The listener ends when it is closed."""
+        sound, self.sound = self.sound, None
+        return sound
+
+    def hush(self):
+        if self.sound is not None:
+            os.close(self.take())
+
     def end(self):
+        self.hush()
         if self.again:
             GLib.source_remove(self.again)
             self.again = 0
@@ -126,6 +150,7 @@ class Wake(GObject.Object):
         if event.get("e") == "woken":
             self.process = self.asked = None
             self.emit("woken")
+            self.hush()
             # The session did not start: listen on.
             return self.update()
         if event.get("e") == "error":
@@ -138,6 +163,7 @@ class Wake(GObject.Object):
     def failed(self, code):
         """A microphone can come back, a missing package does not."""
         self.process = None
+        self.hush()
         self.problem = code
         if code != "missing":
             self.tries = 0 if time.monotonic() - self.began > 60 else self.tries + 1

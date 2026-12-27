@@ -19,6 +19,11 @@ from .settings import ROOT, browser, codex, engine_python
 WARNING = 180
 MORE = (1800, 3600)
 
+STAGES = {
+    "microphone": _("Checking your microphone. Say something."),
+    "screens": _("Connecting your screens"),
+    "connect": _("Almost there"),
+}
 VERBS = {
     "click": ("input-mouse-symbolic", _("Click")),
     "double": ("input-mouse-symbolic", _("Double click")),
@@ -111,6 +116,8 @@ class Buddy(GObject.Object):
         self.items, self.caption = [], ""
         self.question = None
         self.muted = self.silent = False
+        # The sound is kept already, although the session is still starting.
+        self.early = False
         self.missing = []
         self.began = self.live_at = None
         self.limit = None
@@ -152,6 +159,13 @@ class Buddy(GObject.Object):
         self.note = {"kind": kind, "id": number, **more}
         self.note_until = time.monotonic() + seconds
 
+    @property
+    def preparing(self):
+        """What to read while the session starts: a title and a line."""
+        if self.early and not self.muted:
+            return _("You can speak already"), _("Buddy is still getting ready and keeps every word.")
+        return _("Getting ready"), STAGES.get(self.stage, "")
+
     # Commands ---------------------------------------------------------------
     @property
     def busy(self):
@@ -160,9 +174,20 @@ class Buddy(GObject.Object):
     def toggle(self):
         self.stop() if self.busy else self.start()
 
-    def start(self):
-        if self.busy:
-            return
+    def start(self, sound=None):
+        """``sound`` is a pipe with what the user has said since the wake word."""
+        launcher = Gio.SubprocessLauncher.new(
+            Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE
+        )
+        if sound is not None:
+            launcher.take_fd(sound, 3)
+        try:
+            if not self.busy:
+                self.launch(launcher, sound is not None)
+        finally:
+            launcher.close()
+
+    def launch(self, launcher, heard):
         self.reset()
         s = self.settings
         options = {
@@ -171,11 +196,10 @@ class Buddy(GObject.Object):
         }
         if self.demo:
             options["demo"] = True
+        if heard:
+            options["sound"] = 3
         if self.cover and s["overlay"]:
             options["overlay"] = self.cover
-        launcher = Gio.SubprocessLauncher.new(
-            Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE
-        )
         # The package brings the browser driver without its own copy of Node.
         vendor = ROOT / "vendor"
         launcher.setenv("PYTHONPATH", f"{ROOT}:{vendor}" if vendor.is_dir() else str(ROOT), True)
@@ -309,6 +333,8 @@ class Buddy(GObject.Object):
         last = self.items[-1] if self.items else None
         if kind == "stage":
             self.stage = event["stage"]
+        elif kind == "early":
+            self.early = True
         elif kind == "live":
             self.state, self.live_at = "live", time.time()
             self.limit, self.record = event.get("seconds"), event.get("record")

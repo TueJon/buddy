@@ -32,7 +32,8 @@ def script(provider=None):
         return f"async params => (\n{call}\n)(params, (\n{speech}\n))"
     engine = HERE.with_name("engine.js").read_text()
     adapter = (HERE / f"{provider.adapter}.js").read_text()
-    return f"async params => (\n{engine}\n)(params, (\n{adapter}\n), (\n{speech}\n))"
+    early = HERE.with_name("early.js").read_text()
+    return f"async params => (\n{engine}\n)(params, (\n{adapter}\n), (\n{speech}\n), (\n{early}\n))"
 
 
 def post(url, body, headers):
@@ -296,6 +297,10 @@ class Eager:
         sharp = (picture or PICTURE) == "sharp" and planner == "codex"
         self.sharp = Sharp() if sharp else None
         self.opening = threading.Lock()
+        # Set unless the plan is being warmed right now. ``over`` ends the warming.
+        self.warmed = threading.Event()
+        self.warmed.set()
+        self.over = False
         params["provider"] = {
             "ear": bool(ear),
             "voice": voice,
@@ -487,7 +492,13 @@ class Eager:
             self.codex = codex
 
     def prepare(self):
-        """Warm the Codex plan before the call, so that its first answer is quick."""
+        """Warm the plan, so that its first answer is quick. The call opens in the meantime."""
+        try:
+            self.warm()
+        finally:
+            self.warmed.set()
+
+    def warm(self):
         self.connect()
         if not self.codex:
             return
@@ -503,7 +514,7 @@ class Eager:
         # One warm thread is enough to begin. The others follow while the user starts to speak.
         role = self.hands() if self.planner == "codex" else self.ears()
         limit = time.monotonic() + 8
-        while any(w.is_alive() for w in workers) and time.monotonic() < limit:
+        while any(w.is_alive() for w in workers) and time.monotonic() < limit and not self.over:
             if self.codex.idle[role]:
                 break
             time.sleep(0.02)
@@ -568,6 +579,7 @@ class Eager:
     def hear(self, clip):
         if self.listener == "check":
             return self.check(clip)
+        self.warmed.wait(10)
         if self.listener == "codex":
             file = self.codex.sound(clip["audio"])
             before = "Said just before: " + (clip["before"] or "nothing")
@@ -619,6 +631,8 @@ class Eager:
         return self.read(reply)
 
     def plan(self, request):
+        # Somebody who speaks at once is faster than the plan. A cold start would take longer.
+        self.warmed.wait(10)
         body = self.request(request)
         if self.planner != "codex":
             return self.read(self.ask(body))

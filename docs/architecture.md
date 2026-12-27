@@ -20,7 +20,7 @@ flowchart TB
 ```
 
 1. The worker records the screens through Mutter or the desktop portal and packs them into one picture. It opens all of them at the same time (`startup.py`). A screen that gives no picture does not hold up the others: it stays dark, the worker refuses input there (`unseen.py`), and it joins as soon as its first picture arrives.
-2. Chrome holds the microphone and streams it to the recognizer. Words arrive while you speak.
+2. Chrome holds the microphone and streams it to the recognizer. Words arrive while you speak. The connection takes a few seconds, and the user does not wait for it: `early.py` records from the first moment on, or takes over the sound after the wake word from its listener. Once the call stands, `early.js` plays it into the call a quarter faster at the same pitch and with shorter pauses, until it has caught up. In the next pause the microphone itself takes over. The planner warms up meanwhile, and the first plan waits for it.
 3. Every few words `providers/eager.js` asks the planner for the next step, with the conversation, the inputs so far and the current picture of the screens. Up to two requests overlap and the first that acts makes the other one stale.
 4. `eager.js` judges what the step sets off. A step that deletes, buys or signs waits for a yes.
 5. `engine.js` checks the target against the current picture and the worker sends the input.
