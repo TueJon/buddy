@@ -42,7 +42,9 @@ class Early:
                     if self.begun:
                         self.begun()
                         self.begun = None
-                    self.blocks.append(block)
+                    with self.lock:
+                        if not self.over.is_set():
+                            self.blocks.append(block)
         except OSError:
             pass  # Without it the session begins to listen a little later, as before.
         finally:
@@ -78,12 +80,12 @@ class Early:
                     break
             else:
                 await asyncio.sleep(0.03)
-        self.close()
+        self.drop()
 
     def close(self):
-        """Free the microphone and forget what was not used."""
-        self.over.set()
+        """Free the microphone. What was heard so far stays."""
         with self.lock:
+            self.over.set()
             recorder, self.recorder = self.recorder, None
         if recorder:
             recorder.terminate()
@@ -92,6 +94,6 @@ class Early:
             recorder.stdout.close()
 
     def drop(self):
-        """The user does not want to be heard."""
+        """Forget everything too: it was used, or the user does not want to be heard."""
         self.close()
         self.blocks.clear()

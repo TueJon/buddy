@@ -94,7 +94,7 @@ class EarlyTest(unittest.TestCase):
         self.assertEqual(b"".join(got), b"".join(blocks) + bytes([9]) * BLOCK)
         # Who recorded it learns that nobody listens any more.
         os.write(there, bytes(BLOCK))
-        self.assertTrue(self.wait(lambda: not early.useful or not early.blocks))
+        self.assertFalse(early.useful)
         with self.assertRaises(BrokenPipeError):
             for _ in range(100):
                 os.write(there, bytes(BLOCK))
