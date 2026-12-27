@@ -46,7 +46,7 @@ You can go on using the computer. Buddy waits while you type into its floating w
 | Second listen | Checks every sentence again for misheard words |
 | Keep a history | Words and actions of the last 200 sessions |
 
-**Models and Providers** in the menu shows which model does what and who pays for it. The same list is on the account page:
+**Models and Providers** in the menu shows which model does what and who pays for it. The same list is further down on the account page, where you also choose the model of the planner:
 
 <img width="560" src="images/account.webp" alt="The account page with the key and the model of the planner">
 
