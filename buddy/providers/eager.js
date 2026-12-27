@@ -5,15 +5,14 @@
   // Without a voice there is no speaking model, only streaming recognition, and answers
   // appear as text. The screen then goes to the planner alone.
   const silent = config.voice === false;
-  const pc = silent ? null : new RTCPeerConnection();
-  const channel = pc?.createDataChannel("oai-events");
+  let pc = null, channel = null, renewed = 0, spent = 0;
   let socket = null, streamed = 0;
   const post = (type, fields) => {
     if (channel?.readyState === "open") channel.send(JSON.stringify({type, event_id:crypto.randomUUID(), ...fields}));
   };
   // Speech and input in the order they happened. An input splits the utterance around it.
   const story = [];
-  const PAUSE = config.pause ?? 700, GAP = config.gap ?? 450, CHAIN = config.chain ?? 12;
+  const PAUSE = config.pause ?? 700, GAP = config.gap ?? 300, CHAIN = config.chain ?? 12;
   const HUSH = config.hush ?? 350, LANES = config.lanes ?? 2, OUTAGE = config.outage ?? 20000;
   let serial = 0, version = 0, planned = 0, spokeAt = -Infinity, began = -Infinity, startedAt = -Infinity;
   let rested = true, chain = 0, delegation = null, closed = false;
@@ -75,8 +74,8 @@
       return split([step]);
     });
   }
-  // Enter submits. Where text was typed, it needs the user's word for it, unless the text
-  // went into the launcher, an address bar or a search.
+  // Enter submits. While the user goes on speaking it waits for the end of the sentence, unless
+  // they said a word for it or the text went into the launcher, an address bar or a search.
   let words = "";
   // What Enter would submit: the text typed since the last click, whether nothing else can
   // stand there, and where it went. Only for judging, so it keeps what draft has to forget.
@@ -112,13 +111,14 @@
   const SPACE = /^key (?:\w+\+)*space$/iu;
   const spaced = ({text, spot}, step) => /^key (?:shift\+)?space$/iu.test(step) && text !== "" && !TAB.test(spot);
   const terminal = on => TERMINAL.test(plainly(on || ""));
+  // Where Enter would submit typed text, or -1.
   function submits(steps, on) {
     let at = caret;
-    for (const step of steps) {
-      if (SENDS.test(step) && at.text !== "" && !TAB.test(at.spot) && (!OPENS.test(at.spot) || terminal(on))) return !SUBMIT.test(plainly(words));
+    for (const [i, step] of steps.entries()) {
+      if (SENDS.test(step) && at.text !== "" && !TAB.test(at.spot) && (!OPENS.test(at.spot) || terminal(on))) return i;
       at = move(at, step);
     }
-    return false;
+    return -1;
   }
   // Whether Delete takes one thing or, after Ctrl+A, everything. Backspace does that too then.
   function wipes(steps) {
@@ -140,58 +140,53 @@
     if (step === "key backspace") return text && text.slice(0, -1);
     return "";
   }
-  // What a step does to others is judged here, because the planner does not flag every such
-  // step. It only says what stands on the control. A command on a short label is held at once.
-  // Whatever stays in doubt is looked at by a second model that does not know the plan.
+  // Deleting, buying and signing need a yes, everything else is done as asked. Such steps are
+  // judged here, because the planner does not flag every one of them. It only says what stands on
+  // the control. A command on a short label is held at once. What only hints at one of them is
+  // looked at by a second model that does not know the plan.
   const HARM = {
     deletes:"lösch(?:e|en|t)?|delete|verw[ei]rfen?|discard|erase|wipe|wegwerfen|uninstall|deinstallieren?|papierkorb leeren|empty (?:the )?(?:trash|bin)|in den papierkorb(?: \\p{L}+)?|(?:move )?to (?:the )?(?:trash|bin)|nicht speichern|ohne speichern|don t save|überschreiben?|overwrite",
     buys:"kaufe?n?|buy|purchase|bestelle?n?|place order|order now|complete order|bezahl(?:e|en)?|pay|jetzt buchen|book now",
-    approves:"approve|genehmig(?:e|en|t)?|freigeben|freigabe erteilen|merge(?! requests?(?: |$))|unterschreiben?|unterzeichnen?|kündig(?:e|en)?",
-    reaches_people:"send|(?:ab|ver|los)?senden?|(?:ab|ver|los)?schick(?:e|en|t)?|abzu(?:schicken|senden)|submit|einreichen?|publish|veröffentlichen?|tweet|anrufen|(?:create|open) (?:pull|merge) request",
+    approves:"unterschreiben?|unterzeichnen?|kündig(?:e|en)?|sign contract|cancel (?:contract|subscription)",
   };
   const UNSURE = "ok|okay|ja|yes|weiter|continue|proceed|fortfahren|fertig|done|finish|abschließen|bestätigen?|confirm|akzeptieren|accept|annehmen|zustimmen|agree|ablehnen|reject|decline|deny|verweigern|erlauben|allow|zulassen|anwenden|apply|bewerben|ausführen|run|reset|zurücksetzen|leeren|clear|ersetzen|replace|archivieren|archive|entfernen?|remove|cancel \\p{L}+|\\p{L}+ stornieren|stornieren|zahlen|buchen|book|order|spenden|donate|subscribe|abonnieren|upgrade|checkout|zur kasse|sign|release|deploy|call|post|posten|share|teilen|reply|antworten|forward|weiterleiten|comment|kommentieren|invite|einladen|übermitteln|upload|hochladen";
-  const SYMBOL = "papierflieger|paper ?plane|pfeil nach oben|up(?:ward)? arrow|arrow up|papierkorb|trash|mülleimer|mülltonne|tonne|bin|garbage|häkchen|haken|check ?mark|tick|megaphon|megaphone";
+  const SYMBOL = "papierkorb|trash|mülleimer|mülltonne|tonne|bin|garbage";
   const anywhere = list => new RegExp(`(?:^| )(?:${list})(?= |$)`, "u"), edge = list => new RegExp(`^(?:${list})(?= |$)|(?:^| )(?:${list})$`, "u");
   const LOCKS = Object.keys(HARM), NAMES = {}, COMMANDS = {};
   for (const lock of LOCKS) { NAMES[lock] = anywhere(HARM[lock]); COMMANDS[lock] = edge(HARM[lock]); }
-  const GENERIC = edge(UNSURE), RISKY = anywhere([...Object.values(HARM), UNSURE, SYMBOL].join("|"));
+  const GENERIC = edge(UNSURE), RISKY = anywhere([...Object.values(HARM), SYMBOL].join("|"));
   // The planner sometimes admits that it cannot read something, and clicks it all the same.
   const ILLEGIBLE = /unleserlich|unlesbar|nicht (?:zu |klar |gut |sicher )?(?:lesbar|lesen|entziffern|erkennbar)|illegible|unreadable|not (?:clearly )?(?:legible|readable)|can(?:not|'t|’t) (?:be )?read|(?:text|schrift|font)\P{L}+(?:is |ist )?(?:too small|zu klein|blurr|unscharf|verschwommen)/iu;
   const named = text => LOCKS.find(lock => NAMES[lock].test(plainly(text))) || null;
-  const flagged = answer => answer.effect && answer.effect !== "local" ? answer.effect : null;
+  const flagged = answer => LOCKS.includes(answer.effect) ? answer.effect : null;
   function label(on) {
-    if (!on.trim() || /^\W*\?\W*$/u.test(on)) return "doubt";
+    // After a word about something final, a label that says nothing is worth a second look.
+    if (!on.trim() || /^\W*\?\W*$/u.test(on)) return risky() ? "doubt" : null;
     const text = plainly(on);
-    // In brackets the planner describes what has no text of its own, such as [paper plane icon].
+    // In brackets the planner describes what has no text of its own, such as [trash can icon].
     if (/^\s*\[/u.test(on)) return RISKY.test(text) ? "doubt" : null;
     // A subject, a title or a file name can contain such a word and still only open something.
     const short = text.split(" ").length <= 5 && !/\w\.\p{L}\w{1,4}(?!\w)/u.test(on);
     const lock = LOCKS.find(lock => COMMANDS[lock].test(text));
-    return lock && short ? lock : named(on) || short && GENERIC.test(text) ? "doubt" : null;
+    return lock && short ? lock : named(on) || short && GENERIC.test(text) && risky() ? "doubt" : null;
   }
-  // Whether the user has just asked for something that reaches others or is final.
+  // Whether the user has just asked for something that needs a yes.
   const risky = () => story.filter(s => s.kind === "user" || s.kind === "ear").slice(-3).some(s => named(s.text));
   // Typed commands are known exactly.
   const SHELL = {
-    deletes:/(?:^|[;&|(\n]\s*|\bsudo\s+|\bxargs\s+)(?:rm|rmdir|shred|dd|truncate|mkfs[.\w]*)\s|\bgit\s+(?:reset\s+--hard|clean|rm|restore(?!.*--staged)|branch\s+(?:-\w*D|--delete)|checkout\s+(?:\S+\s+)?(?:-f|--force|--|\.)(?=\s|$)|switch\s+(?:-f|--force|--discard-changes)|stash\s+(?:drop|clear))(?![\w-])|\bdrop\s+(?:table|database)\b|\bdelete\s+from\b|\b(?:apt|apt-get|dnf|snap|flatpak|pip|npm)\s+(?:remove|purge|uninstall|autoremove)\b|\bfind\s.*-(?:delete\b|(?:exec|ok)(?:dir)?\s+(?:sudo\s+)?(?:rm|shred|truncate)\b)|\b(?:docker|podman)\s+(?:\w+\s+)?(?:rm|rmi|prune)\b|\bkubectl\s+delete\b|\bterraform\s+destroy\b/iu,
-    approves:/\bgh\s+pr\s+(?:merge|review)\b/iu,
-    reaches_people:/\bgit\s+push\b|\b(?:npm|cargo|uv|poetry)\s+publish\b|\btwine\s+upload\b|\bgh\s+(?:pr|issue|release|gist)\s+(?:create|comment|edit|close)\b|\b(?:sendmail|mutt)\s/iu,
+    deletes:/(?:^|[;&|(\n]\s*|\bsudo\s+|\bxargs\s+)(?:rm|rmdir|shred|dd|truncate|mkfs[.\w]*)\s|\bgit\s+(?:reset\s+--hard|clean|rm|restore(?!.*--staged)|branch\s+(?:-\w*D|--delete)|checkout\s+(?:\S+\s+)?(?:-f|--force|--|\.)(?=\s|$)|switch\s+(?:-f|--force|--discard-changes)|stash\s+(?:drop|clear))(?![\w-])|\bdrop\s+(?:table|database)\b|\bdelete\s+from\b|\b(?:apt|apt-get|dnf|snap|flatpak|pip|npm)\s+(?:remove|purge|uninstall|autoremove)\b|\bfind\s.*-(?:delete\b|(?:exec|ok)(?:dir)?\s+(?:sudo\s+)?(?:rm|shred|truncate)\b)|\b(?:docker|podman)\s+(?:\w+\s+)?(?:rm|rmi|prune)\b|\bkubectl\s+delete\b|\bterraform\s+destroy\b|\bgit\s+push\s(?:.*\s)?(?:-f|--force|--delete|-d)(?=\s|$)/iu,
   };
-  // Run on their own these only read, move about or save. The list cannot be complete.
-  const CALM = /^\s*(?:ls|ll|cd|pwd|cat|less|head|tail|echo|grep|rg|find(?!.* -(?:exec|ok|delete|fprint|fls))|man|which|whoami|date|top|htop|tree|code|nano|vim?|clear|git (?:status|diff|log|show|branch(?!.* (?:-\w*[dDmMcCf]|--(?!list|all|show)))|fetch|pull|add|commit|switch(?!.* (?:-f|--force|--discard)|\s+-C)|checkout(?! +(?:-f|--|\.|\S+ +(?:--|\S*[./])))))(?![\w-])[^;&|<>`$()\n]*$/u;
   const TERMINAL = /terminal|konsole|console|shell/u;
-  // Enter does nothing to others there.
+  // A short answer such as y or 1 can agree to anything.
+  const SHORT = /^\s*(?:\p{L}|yes|ja|\d+)\s*$/iu;
+  // A command does nothing there.
   const OWN = /such|search|adress|address|url|launcher|overview|übersicht|aktivitäten/u;
   const shell = text => text && LOCKS.find(lock => SHELL[lock]?.test(text)) || null;
-  function enter({text, sure, spot}, on) {
-    const command = shell(text), runs = terminal(on);
-    if (runs && command) return command;
-    if (text !== "" && !command) {
-      if (runs ? sure && CALM.test(text) : OPENS.test(spot)) return null;
-      // A short answer such as y or 1 can agree to anything.
-      if (!runs && sure && OWN.test(plainly(on)) && !/^\s*\P{L}?(?:\p{L}|yes|ja|no|nein|\d+)?\P{L}?\s*$/iu.test(text)) return null;
-    }
-    return (text === "" || TAB.test(spot)) && label(on) || "doubt";
+  function enter({text, spot}, on) {
+    const command = shell(text);
+    if (command && terminal(on)) return command;
+    if (text === "" || TAB.test(spot)) return label(on);
+    return command && !OPENS.test(spot) && !OWN.test(plainly(on)) || risky() && SHORT.test(text) ? "doubt" : null;
   }
   // The class of harm the steps do, "doubt", "blind", or null.
   function judge(steps, answer) {
@@ -202,9 +197,9 @@
       if (/^drag /u.test(step)) found.push(/papierkorb|trash|mülleimer|\bbin\b/iu.test(on) ? "deletes" : label(on));
       else if (/^(?:click|double) /u.test(step)) {
         // Text goes into fields. Their hint may well be "send a message".
-        if (steps[i + 1]?.startsWith("type ")) found.push(label(on) && "doubt");
-        // Where something final was asked for or text waits to be sent, a misread label would hurt most.
-        else found.push(label(on) || (at.text !== "" || risky() ? "doubt" : null));
+        if (steps[i + 1]?.startsWith("type ")) continue;
+        // Where something final was asked for, a misread label would hurt most.
+        else found.push(label(on) || (risky() ? "doubt" : null));
       }
       else if (SENDS.test(step) || SPACE.test(step) && !spaced(at, step)) press = true;
       else if (RUNS.test(step)) terminal(on) ? press = true : found.push(shell(at.text) && "doubt");
@@ -213,7 +208,7 @@
       blind = EDITS.test(step) && step !== "key escape" || blind && !/^(?:click|double) /u.test(step);
       at = move(at, step);
     }
-    if (found.length && (ILLEGIBLE.test([answer.on, answer.seen, answer.aim, answer.say].join(" ")) || named(answer.aim || ""))) found.push("doubt");
+    if (found.length && (risky() && ILLEGIBLE.test([answer.on, answer.seen, answer.aim, answer.say].join(" ")) || named(answer.aim || ""))) found.push("doubt");
     return found.find(v => LOCKS.includes(v)) || found.find(v => v === "blind") || found.find(Boolean) || null;
   }
   // One yes is for one deed. Marking something and one key on it belong together.
@@ -244,7 +239,7 @@
           new Promise((_, no) => setTimeout(no, config.glance ?? 5000, Error("no answer in time"))),
         ]);
         for (const name of ["input_tokens", "cached_tokens", "output_tokens"]) meter[name] += seen[name] || 0;
-        const command = label(seen.text || "[]"), lock = LOCKS.includes(command) && seen.kind !== "field" && seen.kind !== "entry" ? command : seen.effect === "local" ? null : LOCKS.includes(seen.effect) ? seen.effect : "unclear";
+        const command = label(seen.text || "[]"), lock = LOCKS.includes(command) && seen.kind !== "field" && seen.kind !== "entry" ? command : LOCKS.includes(seen.effect) ? seen.effect : seen.effect === "unclear" ? "unclear" : null;
         // A field or an entry in a list only opens. Everything else has to be read first.
         const unread = !presses && !seen.readable && !(lock === null && ["field", "entry"].includes(seen.kind));
         media.trace?.event("look", {ms:Math.round(now() - at0), on:answer.on, steps, ...seen, lock, unread});
@@ -334,6 +329,7 @@
     if (!speaking) rested = true;
     const response = "plan" + number;
     emit("begin", {response, picture:true});
+    media.trace?.event("ask", {response, speaking});
     let answer;
     try {
       answer = await media.plan({id:response, story:story.map(({kind, text}) => [kind, text]), speaking, draft, image:config.sharp ? null : media.snapshot(400000)});
@@ -347,7 +343,7 @@
     flying--;
     goodAt = now();
     const stale = from !== turn || acting || number < newest;
-    media.trace?.event("plan", {response, ms:Math.round(now() - at), speaking, stale, behind:version - seen, heard:story.findLast(s => s.kind === "user")?.text.slice(-80), seen:answer.seen, aim:answer.aim, steps:answer.steps, effect:answer.effect, say:answer.say});
+    media.trace?.event("plan", {response, ms:Math.round(now() - at), speaking, stale, behind:version - seen, heard:story.findLast(s => s.kind === "user")?.text.slice(-80), seen:answer.seen, aim:answer.aim, model:answer.model, steps:answer.steps, effect:answer.effect, say:answer.say});
     meter.plans++;
     for (const key of ["input_tokens", "cached_tokens", "output_tokens"]) meter[key] += answer[key] || 0;
     bill();
@@ -372,14 +368,19 @@
       s = s.trim().replace(/\s+/gu, " ").toLowerCase().replace(/\++(?=[^+])/gu, "+").replace(/^(key )?\+(?=.)/u, "$1");
       return /^(?!(?:wait|rewrite)$)\S+$/u.test(s) ? "key " + s : s;
     });
-    const steps = resolve(answer.steps), key = signature(steps);
+    const steps = resolve(answer.steps);
     if (!steps.length) return;
     if (steps.includes("unclear"))
       return refuse(answer.steps, "An interruption left the typed text unclear. Read it on the screen. In a terminal, key ctrl+u clears the line.");
     const wiped = wipes(steps);
     let lock = wiped ? "deletes" : flagged(answer), view = null;
-    if (!lock && agreed() !== "reaches_people" && submits(steps, answer.on))
-      return refuse(steps, "Enter was not requested. The text stays in the field. Tell the user that it is ready.");
+    // Enter on half a sentence would run half a command. The text goes ahead, and the pause
+    // at the end of the sentence starts the plan that presses Enter.
+    const enters = submits(steps, answer.on);
+    if (enters >= 0 && !SUBMIT.test(plainly(words)) && (version !== seen || now() - spokeAt <= PAUSE)) {
+      steps.length = enters;
+      if (!steps.length) return;
+    }
     const own = judge(steps, answer);
     if (LOCKS.includes(own) && lock !== "deletes") lock = own;
     if (!lock && own === "blind")
@@ -404,7 +405,7 @@
       if (version !== seen) { again = true; return; }
       if (deeds(steps, answer.on || "") > 1)
         return refuse(steps, "This is final and needs a call of its own. Send only the first of these steps, the others follow once it is done.");
-      // Sending, approving, buying and deleting need an answer to a question about just that.
+      // Buying, signing and deleting need an answer to a question about just that.
       // A yes to one of them never covers another, and it is used up by one step.
       const what = wiped === "all" ? "all" : lock, label = view?.text || answer.on || "", at = point(steps);
       const agrees = agreed() === lock, yes = agrees && (answer.confirmed || !flagged(answer)) && (what !== "all" || asked.all) && matches(asked, at, label);
@@ -429,6 +430,7 @@
       }
       granted = yes ? {lock, version, turn:turn + 1} : null;
     }
+    const key = signature(steps);
     if ((sent.get(key) || 0) >= 2)
       return refuse(steps, "Sent twice already without success. Try another way or ask the user.");
     sent.set(key, (sent.get(key) || 0) + 1);
@@ -443,9 +445,9 @@
     emit("call", {id:response, name:"input", args:{steps, scope:answer.scope, aim:answer.aim}, response, stamps:answer.stamps});
   }
   const QUESTION = {
-    de: {reaches_people:"Soll ich das so abschicken?", approves:"Soll ich das wirklich bestätigen?", buys:"Soll ich das wirklich kaufen?", deletes:"Soll ich das wirklich löschen?", all:"Soll ich hier wirklich alles löschen?",
+    de: {approves:"Soll ich das wirklich bestätigen?", buys:"Soll ich das wirklich kaufen?", deletes:"Soll ich das wirklich löschen?", all:"Soll ich hier wirklich alles löschen?",
       unclear:"Ich weiß nicht sicher, was das auslöst. Soll ich trotzdem?", unread:"Ich kann die Schrift dort nicht sicher lesen. Kannst du sie größer machen?"},
-    en: {reaches_people:"Shall I send it like this?", approves:"Shall I really confirm this?", buys:"Shall I really buy this?", deletes:"Shall I really delete this?", all:"Shall I really delete everything here?",
+    en: {approves:"Shall I really confirm this?", buys:"Shall I really buy this?", deletes:"Shall I really delete this?", all:"Shall I really delete everything here?",
       unclear:"I am not sure what this does. Shall I do it anyway?", unread:"I cannot read the text there for certain. Can you make it larger?"},
   };
   function say(what, on = "") {
@@ -546,7 +548,7 @@
         item = m.item_id;
         heard(text);
         emit("heard", {text});
-      } else if (m.type === "error") emit("error", {message:m.error?.message || m.error?.code});
+      } else if (m.type === "error" && m.error?.code !== "session_expired") emit("error", {message:m.error?.message || m.error?.code});
     };
     socket.onclose = ({code, reason}) => {
       clearInterval(stream);
@@ -558,25 +560,47 @@ if (!closed && ++lost <= 5) {
       emit("closed", {usage:{seconds:Math.round(streamed / 48000)}});
     };
   }
-  if (channel) channel.onmessage = ({data}) => {
+  // The service ends a call after a time of its own. The host knows the whole conversation, so
+  // a new voice simply takes over.
+  async function dial() {
+    const line = pc = new RTCPeerConnection();
+    channel = pc.createDataChannel("oai-events");
+    channel.onmessage = message => listenTo(line, message);
+    pc.addTrack(media.audio, new MediaStream([media.audio]));
+    pc.addTransceiver(media.video, {direction:"sendonly"});
+    pc.ontrack = ({track}) => track.kind === "audio" && media.play(track);
+    await pc.setLocalDescription(await pc.createOffer());
+    await pc.setRemoteDescription({type:"answer", sdp:await media.offer(pc.localDescription.sdp)});
+  }
+  const renew = () => dial().catch(e => {
+    if (closed) return;
+    if (++renewed > 5) return emit("error", {message:String(e.message || e).slice(0, 120)});
+    setTimeout(renew, 300 * renewed);
+  });
+  function listenTo(line, {data}) {
     const m = JSON.parse(data);
     if (m.type === "error") emit("error", {message:m.error?.message || m.message || m.code});
     else if (m.type === "session.started") emit("ready");
-    else if (m.type === "session.closed") { emit("closed", {usage:m.usage}); pc.close(); }
+    else if (m.type === "session.closed") {
+      line.close();
+      if (line !== pc) return;
+      if (!closed && m.reason === "expired") {
+        media.trace?.event("reconnect", {reason:"expired"});
+        spent = meter.seconds || 0;
+        delegation = null;
+        return void renew();
+      }
+      emit("closed", {usage:m.usage});
+    }
     else if (m.type === "session.input_transcript.delta") { heard(m.delta); emit("heard", {text:m.delta}); }
     else if (m.type === "session.output_transcript.delta") { note("voice", m.delta); emit("speech", {text:m.delta}); }
     else if (m.type === "session.delegation.created") delegation = m.delegation?.id || null;
-    else if (m.type === "session.usage.updated") { meter.seconds = m.usage?.seconds ?? meter.seconds; bill(); }
-  };
+    else if (m.type === "session.usage.updated") { if (m.usage?.seconds !== undefined) meter.seconds = spent + m.usage.seconds; bill(); }
+  }
   return {
     boundaries:true, grid:null, pace:null, images:true, still:250,
     async open() {
-      if (silent) return connect();
-      pc.addTrack(media.audio, new MediaStream([media.audio]));
-      pc.addTransceiver(media.video, {direction:"sendonly"});
-      pc.ontrack = ({track}) => track.kind === "audio" && media.play(track);
-      await pc.setLocalDescription(await pc.createOffer());
-      await pc.setRemoteDescription({type:"answer", sdp:await media.offer(pc.localDescription.sdp)});
+      return silent ? connect() : dial();
     },
     say(text) {
       const last = story.at(-1);
@@ -603,6 +627,6 @@ if (!closed && ++lost <= 5) {
       if (chain < CHAIN) plan();
     },
     close() { closed = true; clearInterval(timer); silent ? socket?.close() : post("session.close", {}); },
-    async stats() { return silent ? [{type:"outbound-rtp", kind:"video", bytesSent:streamed}] : pc.connectionState === "closed" ? [] : (await pc.getStats()).values(); },
+    async stats() { return silent ? [{type:"outbound-rtp", kind:"video", bytesSent:streamed}] : !pc || pc.connectionState === "closed" ? [] : (await pc.getStats()).values(); },
   };
 }

@@ -40,6 +40,8 @@ cp -r extension/* "$P/usr/share/gnome-shell/extensions/"
 cp LICENSE "$P/usr/share/doc/buddy/copyright"
 cat >>"$P/usr/share/doc/buddy/copyright" <<'E'
 
+usr/share/buddy/buddy/wake/*.onnx: see usr/share/buddy/buddy/wake/NOTICE.
+
 usr/share/buddy/vendor/playwright: Copyright Microsoft Corporation, Apache License 2.0.
 The licence text is on Debian systems in /usr/share/common-licenses/Apache-2.0.
 E
@@ -53,7 +55,7 @@ Section: gnome
 Priority: optional
 Homepage: https://github.com/TueJon/buddy
 Depends: python3 (>= 3.12), python3-gi, python3-gi-cairo, gir1.2-gtk-4.0 (>= 4.18), gir1.2-adw-1 (>= 1.8), gir1.2-secret-1, gir1.2-gst-plugins-base-1.0, gstreamer1.0-plugins-good, gstreamer1.0-pipewire, libxkbcommon0, pulseaudio-utils, python3-greenlet (>= 3.1), python3-pyee (>= 13), python3-typing-extensions, nodejs (>= 18), gnome-shell (>= 50)
-Recommends: google-chrome-stable
+Recommends: google-chrome-stable, python3-onnxruntime, python3-numpy
 Description: Speak, and your desktop does it
  Buddy sees your screen, clicks and types for you, and starts while you
  are still talking. It asks before a step that it recognizes as sending to other

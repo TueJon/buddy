@@ -217,6 +217,12 @@ msgstr "Was kann ich für dich tun?"
 msgid "Stopping"
 msgstr "Wird beendet"
 
+msgid "You can speak already"
+msgstr "Du kannst schon sprechen"
+
+msgid "Buddy is still getting ready and keeps every word."
+msgstr "Buddy lädt noch und merkt sich jedes Wort."
+
 msgid "Getting ready"
 msgstr "Wird vorbereitet"
 
@@ -246,9 +252,6 @@ msgstr "Ich höre dich nicht. Ist das Mikrofon an?"
 
 msgid "May I delete this?"
 msgstr "Darf ich das löschen?"
-
-msgid "May I send this?"
-msgstr "Darf ich das abschicken?"
 
 msgid "May I confirm this?"
 msgstr "Darf ich das bestätigen?"
@@ -285,9 +288,6 @@ msgstr "Heute"
 
 msgid "{n} actions"
 msgstr "{n} Aktionen"
-
-msgid "Open the report"
-msgstr "Bericht öffnen"
 
 msgid "Back"
 msgstr "Zurück"
@@ -481,12 +481,6 @@ msgstr "Kürzel entfernen"
 msgid "Shortcut"
 msgstr "Tastenkürzel"
 
-msgid "Glow at the screen edge"
-msgstr "Leuchten am Bildschirmrand"
-
-msgid "Shows that Buddy has the pointer and keyboard"
-msgstr "Zeigt, dass Buddy Maus und Tastatur hat"
-
 msgid "On the desktop"
 msgstr "Auf dem Desktop"
 
@@ -502,23 +496,14 @@ msgstr "Schlüssel aus dem Schlüsselbund entfernen"
 msgid "Access"
 msgstr "Zugang"
 
-msgid "Decides clicks and text"
-msgstr "Entscheidet Klicks und Text"
-
 msgid "ChatGPT plan, through Codex"
 msgstr "ChatGPT-Abo über Codex"
-
-msgid "OpenAI API, about $0.30 per minute"
-msgstr "OpenAI-API, etwa 0,30 $ pro Minute"
 
 msgid "Codex is signed in"
 msgstr "Codex ist angemeldet"
 
 msgid "Codex is not signed in. Run “codex login” in a terminal."
 msgstr "Codex ist nicht angemeldet. Führ „codex login“ in einem Terminal aus."
-
-msgid "Intelligence"
-msgstr "Intelligenz"
 
 msgid "Picture of the screens"
 msgstr "Bild der Bildschirme"
@@ -538,11 +523,11 @@ msgstr "Zweites Hinhören"
 msgid "Fast check (recommended)"
 msgstr "Schnelle Prüfung (empfohlen)"
 
-msgid "Most precise, about $0.15 per minute"
-msgstr "Am genauesten, etwa 0,15 $ pro Minute"
+msgid "Precise, $0.15 per minute"
+msgstr "Genau, 0,15 $ pro Minute"
 
-msgid "Most precise with the ChatGPT plan, slow"
-msgstr "Am genauesten mit dem ChatGPT-Abo, langsam"
+msgid "Precise, ChatGPT plan, slow"
+msgstr "Genau, ChatGPT-Abo, langsam"
 
 msgid "Off"
 msgstr "Aus"
@@ -550,8 +535,8 @@ msgstr "Aus"
 msgid "Checks every sentence again for misheard words"
 msgstr "Prüft jeden Satz noch einmal auf falsch Gehörtes"
 
-msgid "Names and terms, separated by commas"
-msgstr "Namen und Begriffe, mit Komma getrennt"
+msgid "Terms, separated by commas"
+msgstr "Begriffe, mit Komma getrennt"
 
 msgid "Vocabulary"
 msgstr "Wortschatz"
@@ -780,3 +765,360 @@ msgstr "Noch kein Bild: {screens}. Buddy sieht dort nichts und macht dort nichts
 
 msgid "One screen has no picture yet. Buddy only acts where it can see."
 msgstr "Ein Bildschirm hat noch kein Bild. Buddy handelt nur dort, wo er etwas sieht."
+
+msgid "1 hour more"
+msgstr "1 Stunde mehr"
+
+msgid "2 hours"
+msgstr "2 Stunden"
+
+msgid "4 hours"
+msgstr "4 Stunden"
+
+msgid "After an input"
+msgstr "Nach einer Eingabe"
+
+msgid "Aim"
+msgstr "Ziel"
+
+msgid "Aiming at the right spot"
+msgstr "Richtig zielen"
+
+msgid "Answers this soon after a correction may still mean the old request"
+msgstr "So lange nach einer Korrektur kann eine Antwort noch die alte Aufgabe meinen"
+
+msgid "Assumed way of a picture to the model"
+msgstr "Angenommener Weg eines Bildes zum Modell"
+
+msgid "Back to the normal values"
+msgstr "Zurück zu den normalen Werten"
+
+msgid "Changes count from the next session on. Values without a field are fixed in the program."
+msgstr "Änderungen gelten ab der nächsten Sitzung. Werte ohne Feld stehen fest im Programm."
+
+msgid "Conversations per Codex process"
+msgstr "Gespräche pro Codex-Prozess"
+
+msgid "Correction by the user"
+msgstr "Korrektur durch dich"
+
+msgid "Debug mode was off, so there are no pictures and no sound."
+msgstr "Der Debug-Modus war aus, darum gibt es keine Bilder und keinen Ton."
+
+msgid "Does"
+msgstr "Macht"
+
+msgid "During a session every question to the planner appears here, with its answer and how long it took."
+msgstr "Während einer Sitzung erscheint hier jede Frage an den Planer, mit Antwort und Dauer."
+
+msgid "End"
+msgstr "Ende"
+
+msgid "Entries of the conversation the planner gets"
+msgstr "Einträge des Gesprächs, die der Planer bekommt"
+
+msgid "Every turn from your first word to the next one. The pictures are exactly what the planner got, the video shows the time in between."
+msgstr "Jeder Abschnitt von deinem ersten Wort bis zum nächsten. Die Bilder sind genau die, die der Planer bekam, das Video zeigt die Zeit dazwischen."
+
+msgid "Extra sharp pictures the planner may ask for per question"
+msgstr "Zusätzliche scharfe Bilder, um die der Planer pro Frage bitten darf"
+
+msgid "Fault"
+msgstr "Fehler"
+
+msgid "Full answer"
+msgstr "Ganze Antwort"
+
+msgid "Go through it"
+msgstr "Durchgehen"
+
+msgid "Heard until then"
+msgstr "Bis dahin gehört"
+
+msgid "Held back"
+msgstr "Zurückgehalten"
+
+msgid "How far ahead a moving target is pressed"
+msgstr "Wie weit voraus ein bewegtes Ziel gedrückt wird"
+
+msgid "Input"
+msgstr "Eingabe"
+
+msgid "Inputs"
+msgstr "Eingaben"
+
+msgid "Inputs held back"
+msgstr "Zurückgehalten"
+
+msgid "JPEG quality of the sharp pictures"
+msgstr "JPEG-Qualität der scharfen Bilder"
+
+msgid "Last word to first input"
+msgstr "Letztes Wort bis erste Eingabe"
+
+msgid "Length"
+msgstr "Dauer"
+
+msgid "Longest time Buddy holds still while you type to it"
+msgstr "So lange hält Buddy höchstens still, während du ihm schreibst"
+
+msgid "Longest wait for a sharp picture"
+msgstr "Längste Wartezeit auf ein scharfes Bild"
+
+msgid "Longest wait for one answer of the ChatGPT plan"
+msgstr "Längste Wartezeit auf eine Antwort über den ChatGPT-Plan"
+
+msgid "Longest wait for the second look before a dangerous click"
+msgstr "Längste Wartezeit auf den zweiten Blick vor einem gefährlichen Klick"
+
+msgid "Models and pictures"
+msgstr "Modelle und Bilder"
+
+msgid "New connection"
+msgstr "Neue Verbindung"
+
+msgid "No answer"
+msgstr "Keine Antwort"
+
+msgid "No new picture, the screen was unchanged"
+msgstr "Kein neues Bild, der Bildschirm war unverändert"
+
+msgid "No step"
+msgstr "Kein Schritt"
+
+msgid "Nothing asked yet"
+msgstr "Noch nichts gefragt"
+
+msgid "Nothing to do yet"
+msgstr "Noch nichts zu tun"
+
+msgid "On the control"
+msgstr "Auf dem Element"
+
+msgid "Only turns with a problem"
+msgstr "Nur Abschnitte mit Problem"
+
+msgid "Pause for late answers to a corrected request"
+msgstr "Pause für späte Antworten auf eine korrigierte Aufgabe"
+
+msgid "Picture the planner got"
+msgstr "Bild, das der Planer bekam"
+
+msgid "Pictures kept to follow a moving target"
+msgstr "Bilder, mit denen ein bewegtes Ziel verfolgt wird"
+
+msgid "Pictures this old may still be what the planner aimed at"
+msgstr "So alte Bilder kann der Planer beim Zielen noch gemeint haben"
+
+msgid "Planner"
+msgstr "Planer"
+
+msgid "Planner calls that may run at the same time"
+msgstr "Fragen an den Planer, die gleichzeitig laufen dürfen"
+
+msgid "Planner failures in a row for this long end the session"
+msgstr "Fällt der Planer so lange durchgehend aus, endet die Sitzung"
+
+msgid "Questions per conversation of the ChatGPT plan before a new one starts"
+msgstr "Fragen pro Gespräch im ChatGPT-Plan, bevor ein neues beginnt"
+
+msgid "Questions to the planner"
+msgstr "Fragen an den Planer"
+
+msgid "Said"
+msgstr "Gesagt"
+
+msgid "Saw"
+msgstr "Gesehen"
+
+msgid "Screen {number}"
+msgstr "Bildschirm {number}"
+
+msgid "Second look before a click"
+msgstr "Zweiter Blick vor einem Klick"
+
+msgid "Session {name}"
+msgstr "Sitzung {name}"
+
+msgid "Shortest time between two planner calls while new words arrive"
+msgstr "Kürzester Abstand zwischen zwei Fragen an den Planer, während du sprichst"
+
+msgid "Silence after which a sentence goes to the second listen"
+msgstr "Stille, nach der ein Satz zum zweiten Hinhören geht"
+
+msgid "Silence after which the user counts as finished"
+msgstr "Stille, nach der du als fertig giltst"
+
+msgid "Size of the spot that must look the same when it is clicked"
+msgstr "Größe der Stelle, die beim Klick noch gleich aussehen muss"
+
+msgid "Speech"
+msgstr "Sprache"
+
+msgid "Standing instructions of the planner"
+msgstr "Feste Anweisungen des Planers"
+
+msgid "Steps"
+msgstr "Schritte"
+
+msgid "Steps in a row without new words before Buddy waits for the user"
+msgstr "Schritte hintereinander ohne neue Worte, bevor Buddy auf dich wartet"
+
+msgid "Text it got"
+msgstr "Text, den er bekam"
+
+msgid "The screen must rest this long after an input before the next look"
+msgstr "So lange muss der Bildschirm nach einer Eingabe ruhen, bevor Buddy wieder hinschaut"
+
+msgid "The session ends in {time}."
+msgstr "Die Sitzung endet in {time}."
+
+msgid "Three minutes before the end Buddy offers more time"
+msgstr "Drei Minuten vor dem Ende bietet Buddy mehr Zeit an"
+
+msgid "Time"
+msgstr "Zeit"
+
+msgid "Time an input needs until its effect counts as visible"
+msgstr "Zeit, bis die Wirkung einer Eingabe als sichtbar gilt"
+
+msgid "Turns"
+msgstr "Abschnitte"
+
+msgid "Typical answer"
+msgstr "Typische Antwortzeit"
+
+msgid "Values"
+msgstr "Werte"
+
+msgid "Values used in this session"
+msgstr "Werte in dieser Sitzung"
+
+msgid "Wait after a correction until the new request counts as complete"
+msgstr "Wartezeit nach einer Korrektur, bis die neue Aufgabe als vollständig gilt"
+
+msgid "What Buddy sees and decides"
+msgstr "Was Buddy sieht und entscheidet"
+
+msgid "What went wrong"
+msgstr "Was schiefging"
+
+msgid "When the planner is asked"
+msgstr "Wann der Planer gefragt wird"
+
+msgid "Whole turn"
+msgstr "Ganzer Abschnitt"
+
+msgid "Your words"
+msgstr "Deine Worte"
+
+msgid "by voice"
+msgstr "per Stimme"
+
+msgid "came too late, not used"
+msgstr "kam zu spät, nicht verwendet"
+
+msgid "failed"
+msgstr "fehlgeschlagen"
+
+msgid "first input while speaking"
+msgstr "erste Eingabe noch beim Sprechen"
+
+msgid "first input {time} after the last word"
+msgstr "erste Eingabe {time} nach dem letzten Wort"
+
+msgid "normally {value}"
+msgstr "normal {value}"
+
+msgid "of them failed"
+msgstr "davon fehlgeschlagen"
+
+msgid "of them too late"
+msgstr "davon zu spät"
+
+msgid "time is up"
+msgstr "Zeit abgelaufen"
+
+msgid "too late"
+msgstr "zu spät"
+
+msgid "typically {time} s"
+msgstr "typisch {time} s"
+
+msgid "{n} answers"
+msgstr "{n} Antworten"
+
+msgid "{n} failed questions"
+msgstr "{n} fehlgeschlagene Fragen"
+
+msgid "{n} faults"
+msgstr "{n} Fehler"
+
+msgid "{n} held back"
+msgstr "{n} zurückgehalten"
+
+msgid "{n} hours more"
+msgstr "{n} Stunden mehr"
+
+msgid "{n} minutes more"
+msgstr "{n} Minuten mehr"
+
+msgid "Decides clicks and text. Another model or more thinking counts from the next session on."
+msgstr "Entscheidet Klicks und Text. Ein anderes Modell oder mehr Denken gilt ab der nächsten Sitzung."
+
+msgid "None, fastest"
+msgstr "Keins, am schnellsten"
+
+msgid "Low"
+msgstr "Wenig"
+
+msgid "Medium"
+msgstr "Mittel"
+
+msgid "High, slow"
+msgstr "Viel, langsam"
+
+msgid "Runs through"
+msgstr "Läuft über"
+
+msgid "Model"
+msgstr "Modell"
+
+msgid "Thinking"
+msgstr "Nachdenken"
+
+msgid "About ${cost} per minute with {model}"
+msgstr "Mit {model} etwa ${cost} pro Minute"
+
+msgid "Seeing and hearing"
+msgstr "Sehen und Hören"
+
+msgid "Time another model answers after the ChatGPT plan refused the chosen one"
+msgstr "So lange antwortet ein anderes Modell, nachdem das ChatGPT-Abo das gewählte abgewiesen hat"
+
+msgid "Wait for “Hey Buddy” without a window"
+msgstr "Ohne Fenster auf „Hey Buddy“ warten"
+
+msgid "Listen for “Hey Buddy”"
+msgstr "Auf „Hey Buddy“ hören"
+
+msgid "Starts a session by voice. The microphone stays on, and until Buddy hears its name the sound never leaves this computer."
+msgstr "Startet eine Sitzung per Zuruf. Das Mikrofon bleibt an. Bis Buddy seinen Namen hört, verlässt kein Ton diesen Computer."
+
+msgid "Reacts"
+msgstr "Reagiert"
+
+msgid "Only when it is sure"
+msgstr "Nur wenn es sicher ist"
+
+msgid "Normally"
+msgstr "Normal"
+
+msgid "Easily"
+msgstr "Leicht"
+
+msgid "Easily also means that it starts by mistake more often"
+msgstr "Leicht heißt auch, dass es öfter versehentlich startet"
+
+msgid "Needs the package python3-onnxruntime"
+msgstr "Braucht das Paket python3-onnxruntime"

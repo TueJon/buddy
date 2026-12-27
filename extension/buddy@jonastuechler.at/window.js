@@ -271,6 +271,15 @@ export class FloatingWindow {
             box('buddy-question', [this._questionScroll, this._answers], {...COLUMN, x_expand: true}),
         ]));
 
+        this._ends = label('buddy-question-text', {}, true);
+        this._endsClose = round('window-close-symbolic', () => this._dismiss('soon'), 'buddy-close');
+        this._longer = box('buddy-answers', []);
+        this._longer.layout_manager.homogeneous = true;
+        this._soon = new Reveal(box('buddy-section', [box('buddy-question buddy-ending', [
+            box('', [this._ends, this._endsClose]), this._longer,
+        ], {...COLUMN, x_expand: true})]));
+        this._ends.x_expand = true;
+
         this._list = box('buddy-steps', [], COLUMN);
         this._stepsScroll = new Scroll(this._list);
         this._steps = new Reveal(box('buddy-section', [this._stepsScroll]));
@@ -293,7 +302,7 @@ export class FloatingWindow {
             toggleClass(this._send, 'buddy-ready', Boolean(this._entry.text.trim()));
         });
 
-        this._sections = [this._notice, this._message, this._question, this._steps, this._field];
+        this._sections = [this._notice, this._soon, this._message, this._question, this._steps, this._field];
         this.surface = new Surface({
             ...COLUMN, style_class: 'buddy-window', reactive: true, x_expand: true, y_expand: true,
             accessible_name: 'Buddy',
@@ -677,6 +686,10 @@ export class FloatingWindow {
             this._messageKey = messageKey;
             put(this._messageText, status.answer);
         }
+        if (!status.soon)
+            this._closed.delete('soon');
+        else if (!this._longer.get_n_children())
+            this._offer(status.more);
         if (live && question) {
             put(this._questionText, question.text);
             this._answers.visible = Boolean(question.lock);
@@ -687,7 +700,7 @@ export class FloatingWindow {
 
         const names = [[this._more, words.steps], [this._keys, words.type], [this._mute, status.muted ? words.unmute : words.mute],
             [this._stop, words.stop], [this._send, words.send], [this._entry, words.type], [this._noticeClose, words.close],
-            [this._messageClose, words.close], [this._yes, words.yes], [this._no, words.no]];
+            [this._messageClose, words.close], [this._endsClose, words.close], [this._yes, words.yes], [this._no, words.no]];
         names.forEach(([widget, name]) => { widget.accessible_name = name; });
         this._yes.label = words.yes;
         this._no.label = words.no;
@@ -699,7 +712,7 @@ export class FloatingWindow {
         this._more.visible = live || Boolean(line);
         [this._keys, this._mute].forEach(widget => { widget.visible = live; });
 
-        this._open = [showNotice, showMessage, live && question, steps && this._expanded,
+        this._open = [showNotice, live && status.soon && !this._closed.has('soon'), showMessage, live && question, steps && this._expanded,
             live && (this._writing || this._typing || question || this._entry.text)].map(Boolean);
         toggleClass(this._keys, 'buddy-on', this._writing);
         this._tick();
@@ -772,9 +785,19 @@ export class FloatingWindow {
         const passed = Math.max(0, Math.floor(GLib.get_real_time() / 1e6) - status.began);
         const left = status.limit ? status.limit - passed : Infinity;
         const show = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-        put(this._clock, left <= 60 ? status.text.left.replace('{time}', show(Math.max(0, left))) : show(passed));
+        put(this._ends, status.text.ends.replace('{time}', show(Math.max(0, left))));
+        put(this._clock, status.soon ? status.text.left.replace('{time}', show(Math.max(0, left))) : show(passed));
         this._clock.visible = true;
-        toggleClass(this._clock, 'buddy-soon', left <= 60);
+        toggleClass(this._clock, 'buddy-soon', status.soon);
+    }
+
+    /** One button for each length by which the session can go on. */
+    _offer(more) {
+        for (const [seconds, text] of more) {
+            const button = new St.Button({style_class: 'buddy-answer buddy-longer', can_focus: true, x_expand: true, label: text});
+            button.connect('clicked', () => this._call('Extend', seconds));
+            this._longer.add_child(button);
+        }
     }
 
     /** Let every section move to the size of its content. */

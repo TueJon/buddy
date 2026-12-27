@@ -4,7 +4,7 @@ import subprocess
 import threading
 from array import array
 
-from gi.repository import GLib, Gtk, Pango
+from gi.repository import Adw, GLib, Gtk, Pango
 
 from .i18n import _
 
@@ -49,6 +49,39 @@ def keycaps(accelerator):
     text = Gtk.accelerator_get_label(key, mods) if ok and key else _("No shortcut")
     for part in text.split("+") if ok and key else [text]:
         row.append(label(part, "keycap", wrap=False))
+    return row
+
+
+def choice_row(title, texts, subtitle=""):
+    """A row to choose one of the texts. The one of libadwaita cuts every text after 20 characters.
+
+    The title makes room for the chosen text: the row has only one line for it, so wrapping it would hide words.
+    """
+    row = Adw.ComboRow(title=title, subtitle=subtitle, model=Gtk.StringList.new(texts))
+
+    def chosen(_factory, item):
+        item.set_child(label(xalign=1, wrap=False))
+
+    def listed(_factory, item):
+        mark = Gtk.Image(icon_name="object-select-symbolic")
+        item.set_child(box(label(xalign=0, hexpand=True, max_width_chars=60), mark, spacing=12))
+        row.connect("notify::selected", lambda *_: tick(item))
+
+    def tick(item):
+        if item.get_child():
+            item.get_child().get_last_child().set_opacity(item.get_position() == row.get_selected())
+
+    def fill(_factory, item):
+        item.get_child().get_first_child().set_text(item.get_item().get_string())
+        tick(item)
+
+    now, options = Gtk.SignalListItemFactory(), Gtk.SignalListItemFactory()
+    now.connect("setup", chosen)
+    now.connect("bind", lambda _factory, item: item.get_child().set_text(item.get_item().get_string()))
+    options.connect("setup", listed)
+    options.connect("bind", fill)
+    row.set_factory(now)
+    row.set_list_factory(options)
     return row
 
 

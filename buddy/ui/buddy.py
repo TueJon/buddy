@@ -5,6 +5,7 @@ import math
 import os
 import re
 import time
+from collections import deque
 from pathlib import Path
 
 from gi.repository import Gio, GLib, GObject
@@ -14,6 +15,15 @@ from . import history, secrets
 from .i18n import _
 from .settings import ROOT, browser, codex, engine_python
 
+# Seconds before the end from which on the windows offer more time, and how much.
+WARNING = 180
+MORE = (1800, 3600)
+
+STAGES = {
+    "microphone": _("Checking your microphone. Say something."),
+    "screens": _("Connecting your screens"),
+    "connect": _("Almost there"),
+}
 VERBS = {
     "click": ("input-mouse-symbolic", _("Click")),
     "double": ("input-mouse-symbolic", _("Double click")),
@@ -50,6 +60,13 @@ def unseen(missing):
     ).format(screens=", ".join(names))
 
 
+def longer(seconds):
+    """The button that moves the end of the session."""
+    if seconds % 3600:
+        return _("{n} minutes more").format(n=seconds // 60)
+    return _("1 hour more") if seconds == 3600 else _("{n} hours more").format(n=seconds // 3600)
+
+
 def describe(steps):
     """One line for a batch of input."""
     parts = []
@@ -80,6 +97,7 @@ class Buddy(GObject.Object):
         "level": (GObject.SignalFlags.RUN_FIRST, None, (float,)),
         "item": (GObject.SignalFlags.RUN_FIRST, None, (int,)),
         "click": (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "plan": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "refused": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
         "ended": (GObject.SignalFlags.RUN_FIRST, None, (str, str)),
     }
@@ -97,9 +115,13 @@ class Buddy(GObject.Object):
         self.items, self.caption = [], ""
         self.question = None
         self.muted = self.silent = False
+        # The sound is kept already, although the session is still starting.
+        self.early = False
         self.missing = []
         self.began = self.live_at = None
         self.limit = None
+        # The newest answers of the planner and faults, for the details window.
+        self.plans = deque(maxlen=200)
         self.record = self.quota = None
         self.loud = self.spoke = self.acted = 0.0
         self.volume = 0.0
@@ -107,7 +129,7 @@ class Buddy(GObject.Object):
         self.said = -math.inf
         self.note, self.note_until = None, 0.0
         self.origin = "window"
-        self.shown = ("", None)
+        self.shown = ("", None, False)
 
     # What is worth reading ----------------------------------------------------
     @property
@@ -136,6 +158,13 @@ class Buddy(GObject.Object):
         self.note = {"kind": kind, "id": number, **more}
         self.note_until = time.monotonic() + seconds
 
+    @property
+    def preparing(self):
+        """What to read while the session starts: a title and a line."""
+        if self.early and not self.muted:
+            return _("You can speak already"), _("Buddy is still getting ready and keeps every word.")
+        return _("Getting ready"), STAGES.get(self.stage, "")
+
     # Commands ---------------------------------------------------------------
     @property
     def busy(self):
@@ -144,22 +173,32 @@ class Buddy(GObject.Object):
     def toggle(self):
         self.stop() if self.busy else self.start()
 
-    def start(self):
-        if self.busy:
-            return
+    def start(self, sound=None):
+        """``sound`` is a pipe with what the user has said since the wake word."""
+        launcher = Gio.SubprocessLauncher.new(
+            Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE
+        )
+        if sound is not None:
+            launcher.take_fd(sound, 3)
+        try:
+            if not self.busy:
+                self.launch(launcher, sound is not None)
+        finally:
+            launcher.close()
+
+    def launch(self, launcher, heard):
         self.reset()
         s = self.settings
         options = {
             name: s[name]
-            for name in ("provider", "planner", "listener", "picture", "language", "seconds", "pick", "keys", "microphone", "keywords", "history", "debug")
+            for name in ("provider", "planner", "models", "efforts", "listener", "picture", "language", "seconds", "pick", "keys", "microphone", "keywords", "history", "debug", "tuning")
         }
         if self.demo:
             options["demo"] = True
+        if heard:
+            options["sound"] = 3
         if self.cover and s["overlay"]:
             options["overlay"] = self.cover
-        launcher = Gio.SubprocessLauncher.new(
-            Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE
-        )
         # The package brings the browser driver without its own copy of Node.
         vendor = ROOT / "vendor"
         launcher.setenv("PYTHONPATH", f"{ROOT}:{vendor}" if vendor.is_dir() else str(ROOT), True)
@@ -219,6 +258,20 @@ class Buddy(GObject.Object):
             self.origin = origin
             self.send(do="say", text=text)
 
+    def extend(self, seconds):
+        """Move the end of the session."""
+        self.send(do="extend", seconds=seconds)
+
+    @property
+    def left(self):
+        """Seconds until the session ends, or None when only the user ends it."""
+        return max(0, self.limit - self.elapsed) if self.limit and self.live_at else None
+
+    @property
+    def soon(self):
+        """Whether it is time to ask if the session shall go on."""
+        return self.state == "live" and self.left is not None and self.left <= WARNING
+
     def covering(self, box):
         """The model must not see or press the floating window, wherever it is now."""
         self.cover = box
@@ -271,7 +324,7 @@ class Buddy(GObject.Object):
                 else "acting" if now - self.acted < 1.4
                 else "listening"
             )
-            shown = (self.message, self.notice)
+            shown = (self.message, self.notice, self.soon)
             if mood != self.mood or shown != self.shown:
                 self.mood, self.shown = mood, shown
                 self.emit("changed")
@@ -279,6 +332,8 @@ class Buddy(GObject.Object):
         last = self.items[-1] if self.items else None
         if kind == "stage":
             self.stage = event["stage"]
+        elif kind == "early":
+            self.early = True
         elif kind == "live":
             self.state, self.live_at = "live", time.time()
             self.limit, self.record = event.get("seconds"), event.get("record")
@@ -329,6 +384,11 @@ class Buddy(GObject.Object):
                 self.question = {"text": event["text"], "lock": event.get("lock")}
         elif kind == "click":
             return self.emit("click")
+        elif kind in ("plan", "trouble"):
+            self.plans.append({**event, "at": time.time()})
+            return self.emit("plan")
+        elif kind == "limit":
+            self.limit = self.elapsed + event["left"]
         elif kind == "refused":
             if self.origin == "overlay":
                 self.notify("refused", 8, back=event["text"])

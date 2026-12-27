@@ -2,12 +2,14 @@
 
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
+from ..providers import PLANNERS, PLANNING, brain
 from ..service import models, rate
-from . import history, secrets, shortcut
+from . import history, secrets, shortcut, wake
+from .details import values_page
 from .i18n import _
 from .settings import codex_ready
 from .welcome import combo, language_row, microphone_row
-from .widgets import background, icon_button, keycaps
+from .widgets import background, choice_row, icon_button, keycaps
 
 
 def switch(settings, name, title, subtitle="", changed=None):
@@ -20,6 +22,55 @@ def switch(settings, name, title, subtitle="", changed=None):
 
     row.connect("notify::active", store)
     return row
+
+
+class PlannerGroup(Adw.PreferencesGroup):
+    """Who decides the next click: the way to it, its model and how much it thinks."""
+
+    WAYS = {"codex": _("ChatGPT plan, through Codex"), "api": _("OpenAI API")}
+    THINKS = {
+        "none": _("None, fastest"), "low": _("Low"), "medium": _("Medium"), "high": _("High, slow"),
+    }
+
+    def __init__(self, settings, changed):
+        super().__init__(title=_("Planner"), description=_("Decides clicks and text. Another model or more thinking counts from the next session on."))
+        self.settings, self.changed, self.rows = settings, changed, []
+        self.ready = ""
+        self.way = combo(settings, "planner", _("Runs through"), list(self.WAYS.items()), changed=lambda _v: self.refill())
+        self.add(self.way)
+        self.refill()
+
+    def refill(self):
+        for row in self.rows:
+            self.remove(row)
+        way, model, effort = brain(self.settings)
+        access = PLANNERS[way]
+        self.rows = [
+            self.choice("models", way, _("Model"), [(m, m) for m in access.models], model),
+            self.choice("efforts", way, _("Thinking"), [(e, self.THINKS[e]) for e in access.efforts], effort),
+        ]
+        for row in self.rows:
+            self.add(row)
+        self.way.set_subtitle(
+            self.ready if way == "codex" else _("About ${cost} per minute with {model}").format(cost="0.30", model=PLANNING))
+        self.changed()
+
+    def choice(self, name, way, title, choices, now):
+        values = [value for value, _text in choices]
+        row = choice_row(title, [text for _value, text in choices])
+        row.set_selected(values.index(now))
+
+        def store(*_args):
+            self.settings.put(name, {**self.settings[name], way: values[row.get_selected()]})
+            self.changed()
+
+        row.connect("notify::selected", store)
+        return row
+
+    def signed_in(self, ok):
+        self.ready = _("Codex is signed in") if ok else _("Codex is not signed in. Run “codex login” in a terminal.")
+        if brain(self.settings)[0] == "codex":
+            self.way.set_subtitle(self.ready)
 
 
 class ModelGroup(Adw.PreferencesGroup):
@@ -74,7 +125,9 @@ class Preferences(Adw.PreferencesDialog):
         self.add(self.general())
         self.add(self.thinking())
         self.add(self.privacy())
-        self.connect("closed", lambda *_: window.refresh())
+        self.add(values_page(self.settings))
+        # Another microphone counts for the wake word too.
+        self.connect("closed", lambda *_: (window.refresh(), app.wait_for_word()))
 
     @staticmethod
     def group(title, *rows, description=""):
@@ -97,22 +150,41 @@ class Preferences(Adw.PreferencesDialog):
             combo(s, "pick", _("Screens"), [(False, _("Share all")), (True, _("Let GNOME ask"))],
                   _("With fewer screens Buddy reads small text better")),
             combo(s, "seconds", _("End after"), [
-                (300, _("5 minutes")), (600, _("10 minutes")), (1800, _("30 minutes")), (3600, _("1 hour")), (0, _("Until stopped"))]),
+                (300, _("5 minutes")), (600, _("10 minutes")), (1800, _("30 minutes")), (3600, _("1 hour")),
+                (7200, _("2 hours")), (14400, _("4 hours")), (0, _("Until stopped"))],
+                  _("Three minutes before the end Buddy offers more time")),
             switch(s, "keys", _("Use the whole keyboard"), _("All keys and combinations, such as Print or Ctrl+C. Off: only a short list")),
             switch(s, "step_aside", _("Step aside"), _("Minimise this window during a session when the floating window is shown")),
         ))
-        self.keys = Adw.ActionRow(title=_("Start and stop"), subtitle=_("Works everywhere on the desktop"), activatable=True)
+        self.keys = Adw.ActionRow(title=_("Shortcut"), subtitle=_("Works everywhere on the desktop"), activatable=True)
         self.keys.connect("activated", lambda *_: self.capture())
         self.keys_box = Adw.Bin(valign=Gtk.Align.CENTER, child=keycaps(s["shortcut"]))
         self.keys.add_suffix(self.keys_box)
         self.keys.add_suffix(icon_button("edit-clear-symbolic", _("Remove the shortcut"), lambda: self.bind(""), "flat"))
-        page.add(self.group(_("Shortcut"), self.keys))
+        page.add(self.group(_("Start and stop"), self.keys, *self.word()))
         overlay = switch(s, "overlay", _("Floating window"), self.app.overlay_hint(), self.app.publish)
         messages = switch(s, "messages", _("Grow for messages"), _("Shows answers and warnings in full. Questions always appear."), self.app.publish)
         overlay.bind_property("active", messages, "sensitive", GObject.BindingFlags.SYNC_CREATE)
-        glow = switch(s, "glow", _("Glow at the screen edge"), _("Shows that Buddy has the pointer and keyboard"), self.app.publish)
-        page.add(self.group(_("On the desktop"), overlay, messages, glow))
+        page.add(self.group(_("On the desktop"), overlay, messages))
         return page
+
+    def word(self):
+        """The wake word: the switch and how easily it answers."""
+        s = self.settings
+        text = _("Starts a session by voice. The microphone stays on, and until Buddy hears its name the sound never leaves this computer.")
+        row = switch(s, "wake", _("Listen for “Hey Buddy”"), text, self.app.set_wake)
+        level = combo(s, "wake_level", _("Reacts"), [
+            ("careful", _("Only when it is sure")), ("normal", _("Normally")), ("eager", _("Easily"))],
+            _("Easily also means that it starts by mistake more often"), lambda _v: self.app.wait_for_word())
+        row.bind_property("active", level, "sensitive", GObject.BindingFlags.SYNC_CREATE)
+
+        def checked(ready):
+            row.set_sensitive(ready or s["wake"])
+            if not ready:
+                row.set_subtitle(_("Needs the package python3-onnxruntime"))
+
+        background(wake.ready, checked)
+        return row, level
 
     def thinking(self):
         s = self.settings
@@ -125,23 +197,21 @@ class Preferences(Adw.PreferencesDialog):
         self.show_key()
         page.add(self.group(_("Access"), self.key_state, self.key))
 
-        self.plan = combo(s, "planner", _("Decides clicks and text"), [
-            ("codex", _("ChatGPT plan, through Codex")), ("api", _("OpenAI API, about $0.30 per minute"))],
-            changed=self.models.refresh)
-        background(codex_ready, lambda ok: self.plan.set_subtitle(
-            _("Codex is signed in") if ok else _("Codex is not signed in. Run “codex login” in a terminal.")))
+        self.plan = PlannerGroup(s, self.models.refresh)
+        background(codex_ready, self.plan.signed_in)
+        page.add(self.plan)
         page.add(self.group(
-            _("Intelligence"), self.plan,
+            _("Seeing and hearing"),
             combo(s, "picture", _("Picture of the screens"), [
                 ("sharp", _("One sharp picture per screen")), ("overview", _("One small picture of all screens"))],
                 _("Sharp pictures need the ChatGPT plan")),
             combo(s, "listener", _("Second listen"), [
-                ("check", _("Fast check (recommended)")), ("api", _("Most precise, about $0.15 per minute")),
-                ("codex", _("Most precise with the ChatGPT plan, slow")), ("off", _("Off"))],
+                ("check", _("Fast check (recommended)")), ("api", _("Precise, $0.15 per minute")),
+                ("codex", _("Precise, ChatGPT plan, slow")), ("off", _("Off"))],
                 _("Checks every sentence again for misheard words"), self.models.refresh),
         ))
         page.add(self.models)
-        words = Adw.EntryRow(title=_("Names and terms, separated by commas"), text=", ".join(s["keywords"]), show_apply_button=True)
+        words = Adw.EntryRow(title=_("Terms, separated by commas"), text=", ".join(s["keywords"]), show_apply_button=True)
         words.connect("apply", lambda row: s.put("keywords", [w.strip() for w in row.get_text().split(",") if w.strip()][:100]))
         page.add(self.group(_("Vocabulary"), words, description=_("Helps with names of people, projects and products.")))
         return page

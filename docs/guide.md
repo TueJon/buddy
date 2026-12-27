@@ -4,7 +4,11 @@
 
 ## A session
 
-Press <kbd>Super</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd>, or **Start** in the app. The edge of the screen glows while Buddy has the pointer and keyboard, and every click leaves a ripple. End the session with the same shortcut, with the red button or by saying “Stop”.
+Press <kbd>Super</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd>, or **Start** in the app. Every click leaves a ripple. End the session with the same shortcut, with the red button or by saying “Stop”.
+
+If you switch on **Listen for “Hey Buddy”** under Preferences, General, you can also call it. Say the name and go on with what you need, without a pause if you like. Buddy keeps every word while it gets ready, which takes a few seconds, and then catches up. The same holds after a start by key or click, from the moment the floating window says “You can speak already”. Buddy then starts at login and waits without a window. <kbd>Ctrl</kbd> + <kbd>Q</kbd> ends the waiting until you open Buddy again. The sound stays on your computer until the name is heard, see [Privacy](privacy.md).
+
+Three minutes before the time is up, the floating window counts down and offers 30 minutes or an hour more. If you do nothing, the session ends.
 
 You can go on using the computer. Buddy waits while you type into its floating window, but not when you move the mouse elsewhere, so leave the pointer alone while it clicks.
 
@@ -25,7 +29,7 @@ You can go on using the computer. Buddy waits while you type into its floating w
 
 - **Say the goal and the place:** “In the browser, open the second result.”
 - **Correct it at once:** “No, the one on the left.” You do not have to wait for the end of a step.
-- **Say Enter when you want it.** Buddy types without sending. “Press enter”, “send it” or “search” allow it. Only the app launcher, the address bar and the search of a page need no such word.
+- **Say when you do not want Enter.** Buddy runs the command and sends the message as soon as you pause. “Only type it” or “I will send it” keeps it in the field. It asks only before it deletes, buys or signs. Answer with the button or a clear yes.
 - **Teach it names.** Add people, projects and products under Preferences, Account, Vocabulary.
 
 ## Settings
@@ -34,16 +38,17 @@ You can go on using the computer. Buddy waits while you type into its floating w
 |---|---|
 | Answers | Text, or a voice for about $0.05 more per minute |
 | Screens | All of them, or GNOME asks which. Fewer screens make small text readable. |
-| End after | 30 minutes, from 5 minutes to no limit |
+| End after | 30 minutes, from 5 minutes to 4 hours or no limit |
 | Use the whole keyboard | Off limits Buddy to a short list of keys |
-| Floating window | On or off, whether it grows for messages, and the glow |
-| Decides clicks and text | Your ChatGPT plan or the API |
+| Floating window | On or off, and whether it grows for messages |
+| Planner | Your ChatGPT plan or the API, which model decides clicks and text, and how much it thinks. More thinking makes every step slower. |
+| Values | Every wait, limit and size Buddy works with. Most can be changed, and one button brings back the normal ones. |
 | Second listen | Checks every sentence again for misheard words |
 | Keep a history | Words and actions of the last 200 sessions |
 
-**Models and Providers** in the menu shows which model does what and who pays for it. The same list is on the account page:
+**Models and Providers** in the menu shows which model does what and who pays for it. The same list is further down on the account page, where you also choose the model of the planner:
 
-<img width="560" src="images/account.webp" alt="The account page with the models in use">
+<img width="560" src="images/account.webp" alt="The account page with the key and the model of the planner">
 
 ## When something goes wrong
 
@@ -63,9 +68,11 @@ You can go on using the computer. Buddy waits while you type into its floating w
 
 <img align="right" width="44%" src="images/history.webp" alt="A session in the history with words, steps and answers">
 
-**History** lists what you said and what Buddy did.
+**What Buddy sees and decides** in the menu, or <kbd>Ctrl</kbd> + <kbd>D</kbd>, shows every question to the planner while the session runs: how long the answer took, what it decided and, in debug mode, the pictures it got.
 
-**Debug mode** under Preferences, Privacy, saves the sound, the video and every picture and text sent to the planner and the check, with their answers. After the session it opens as a page on which you can jump to every moment. The files are large, are not encrypted, show everything that was on your screen, passwords included, and stay until you delete them. It is off by default.
+**History** lists what you said and what Buddy did. **Go through it** opens the session turn by turn: your words, what Buddy understood, what the planner answered and where something was held back or failed.
+
+**Debug mode** under Preferences, Privacy, saves the sound, the video and every picture and text sent to the planner and the check, with their answers. The page then also plays your voice and the screen for each turn and shows the pictures exactly as the planner got them. The files are large, are not encrypted, show everything that was on your screen, passwords included, and stay until you delete them. It is off by default.
 
 Please never attach such a recording to an issue.
 

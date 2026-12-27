@@ -14,16 +14,20 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from . import APP_ID, VERSION, WEBSITE, shortcut
 from .i18n import _
-from .buddy import Buddy, unseen
+from .details import Details
+from .buddy import MORE, Buddy, longer, unseen
 # All pages load at the start, so an update under a running app never mixes old and new code.
 from .preferences import Preferences, model_dialog
 from .settings import ROOT, Settings
+from .wake import Wake, autostart
 from .welcome import Welcome
 from .widgets import outcome
-from .window import STAGES, Window
+from .window import Window
 
 EXTENSION = "buddy@jonastuechler.at"
 STEPS = 12
+# A session that the wake word started ends when nobody says anything, in seconds.
+ALONE = 20
 
 
 def shorten(text, limit=400):
@@ -37,6 +41,7 @@ INTERFACE = """<node><interface name="at.jonastuechler.Buddy1">
   <method name="Mute"><arg name="on" type="b" direction="in"/></method>
   <method name="Answer"><arg name="yes" type="b" direction="in"/></method>
   <method name="Say"><arg name="text" type="s" direction="in"/></method>
+  <method name="Extend"><arg name="seconds" type="i" direction="in"/></method>
   <method name="Typing"><arg name="on" type="b" direction="in"/></method>
   <method name="Cover"><arg name="box" type="ai" direction="in"/></method>
   <method name="Pointer"><arg name="at" type="ai" direction="in"/></method>
@@ -55,12 +60,14 @@ class Application(Adw.Application):
         for name, text in (
             ("toggle", _("Start or stop a session")),
             ("stop", _("Stop the session")),
+            ("background", _("Wait for “Hey Buddy” without a window")),
             ("demo", _("Show a scripted session that controls nothing")),
             ("version", _("Show the version")),
         ):
             self.add_main_option(name, 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE, text, None)
-        self.window = self.buddy = None
-        self.held = False
+        self.window = self.buddy = self.details = self.wake = None
+        self.alone = 0
+        self.held = self.waiting = self.called = False
         self.greeted = 0
 
     def do_handle_local_options(self, options):
@@ -83,6 +90,7 @@ class Application(Adw.Application):
             ("preferences", self.show_preferences, ["<Control>comma"]),
             ("welcome", self.show_welcome, []),
             ("models", self.show_models, []),
+            ("details", self.show_details, ["<Control>d"]),
             ("shortcuts", self.show_shortcuts, ["<Control>question"]),
             ("about", self.show_about, []),
             ("toggle", self.buddy.toggle, ["<Control>Return"]),
@@ -96,8 +104,12 @@ class Application(Adw.Application):
         self.buddy.connect("level", lambda _p, value: self.signal("Level", GLib.Variant("(d)", (value,))))
         self.buddy.connect("click", lambda *_: self.signal("Click", None))
         self.buddy.connect("ended", self.on_ended)
+        self.wake = Wake(self.settings)
+        self.wake.connect("woken", lambda *_: self.on_woken())
         if not self.buddy.demo and self.settings["welcomed"]:
             self.bind_shortcut()
+            self.wake.watch_lock(self.get_dbus_connection())
+            self.wait_for_word()
 
     def do_dbus_register(self, connection, path):
         if not Adw.Application.do_dbus_register(self, connection, path):
@@ -108,7 +120,10 @@ class Application(Adw.Application):
 
     def do_command_line(self, line):
         options = line.get_options_dict()
-        if options.contains("stop"):
+        if options.contains("background"):
+            # Without the wake word there is nothing to wait for, and the app ends again.
+            self.wait_for_word()
+        elif options.contains("stop"):
             self.buddy.stop()
         elif options.contains("toggle") and self.settings["welcomed"]:
             self.buddy.toggle()
@@ -125,6 +140,7 @@ class Application(Adw.Application):
             self.window.connect("close-request", self.on_close)
             if not self.settings["welcomed"]:
                 self.show_welcome()
+        self.wait_for_word()
         self.window.present()
 
     def on_close(self, window):
@@ -132,12 +148,44 @@ class Application(Adw.Application):
         return False
 
     def leave(self):
+        self.wait_for_word(False)
         self.buddy.stop()
         if self.window:
             self.window.close()
 
+    # Wake word ---------------------------------------------------------------
+    def wait_for_word(self, on=True):
+        """Listen for “Hey Buddy” if the user wants it. The app then stays without a window."""
+        on = on and not self.buddy.demo and self.settings["welcomed"] and self.settings["wake"]
+        if on != self.waiting:
+            self.waiting = on
+            self.hold() if on else self.release()
+        self.wake.update(wanted=on, busy=self.buddy.busy)
+
+    def set_wake(self):
+        """The switch in the preferences was used."""
+        autostart(self.settings["wake"], os.environ.get("BUDDY_LAUNCHER") or "buddy")
+        self.wait_for_word()
+
+    def on_woken(self):
+        if not self.buddy.busy:
+            self.called = True
+            self.buddy.start(self.wake.take())
+            if not self.has_overlay() and self.buddy.busy:
+                self.activate()
+
+    def nobody(self):
+        """It may have been the television. Nothing said means nothing wanted."""
+        if self.called and self.buddy.state == "live" and not any(i["kind"] == "user" for i in self.buddy.items):
+            self.buddy.stop()
+        self.called, self.alone = False, 0
+        return False
+
     # Session ----------------------------------------------------------------
     def on_changed(self):
+        self.wake.update(busy=self.buddy.busy)
+        if self.called and self.buddy.state == "live" and not self.alone:
+            self.alone = GLib.timeout_add_seconds(ALONE, self.nobody)
         if self.buddy.busy and not self.held:
             self.held = True
             self.hold()
@@ -148,7 +196,11 @@ class Application(Adw.Application):
         self.publish()
 
     def on_ended(self, buddy, reason, detail):
-        self.aside = False
+        self.aside = self.called = False
+        if self.alone:
+            GLib.source_remove(self.alone)
+            self.alone = 0
+        self.wake.update(busy=False)
         if reason:
             if reason != "timeout":
                 if self.window:
@@ -197,23 +249,25 @@ class Application(Adw.Application):
             "notice": self.notice(),
             "steps": steps,
             "hands": buddy.hands,
-            "stage": STAGES.get(buddy.stage, "") if buddy.state == "starting" else "",
+            "stage": buddy.preparing[1] if buddy.state == "starting" else "",
             "muted": buddy.muted,
             "began": int(buddy.live_at or 0),
             "now": int(time.time()),
             "limit": int(buddy.limit or 0),
+            "soon": buddy.soon,
+            "more": [[seconds, longer(seconds)] for seconds in MORE],
             "overlay": self.settings["overlay"],
             "messages": self.settings["messages"],
             "places": self.settings["places"],
-            "glow": self.settings["glow"],
             "text": {
-                "ready": _("I'm listening"), "starting": _("Getting ready"), "ending": _("Stopping"),
+                "ready": _("I'm listening"), "starting": buddy.preparing[0], "ending": _("Stopping"),
                 "muted": _("Microphone muted"), "yes": _("Yes"), "no": _("No"),
                 "stop": _("Stop"), "mute": _("Mute the microphone"), "show": _("Open window"),
                 "unmute": _("Switch the microphone on"), "type": _("Type to Buddy"), "send": _("Send"),
                 "steps": _("Last steps"), "close": _("Close"), "hint": _("Type a correction or an answer"),
                 "answer": _("Type your answer"), "waits": _("Buddy waits while you type"),
                 "soon": _("One moment, Buddy is clicking or typing"), "left": _("{time} left"),
+                "ends": _("The session ends in {time}."),
                 "first": _("Say what you need. “Stop” ends the session."), "you": _("You"), "buddy": _("Buddy"),
             },
         }, ensure_ascii=False)
@@ -271,6 +325,8 @@ class Application(Adw.Application):
             self.buddy.say(self.word(params.unpack()[0]), "overlay")
         elif method == "Say":
             self.buddy.say(params.unpack()[0], "overlay")
+        elif method == "Extend":
+            self.buddy.extend(params.unpack()[0])
         elif method == "Typing":
             self.buddy.typing(params.unpack()[0])
         elif method == "Cover":
@@ -330,12 +386,21 @@ class Application(Adw.Application):
         self.activate_window()
         model_dialog(self.settings).present(self.window)
 
+    def show_details(self):
+        """A window of its own, so that it can stay open beside the work."""
+        if not self.details:
+            self.details = Details(self)
+            self.details.set_application(self)
+            self.details.connect("close-request", lambda *_: setattr(self, "details", None))
+        self.details.present()
+
     def show_shortcuts(self):
         dialog = Adw.ShortcutsDialog()
         section = Adw.ShortcutsSection(title="Buddy")
         for title, keys in (
             (_("Start or stop, anywhere"), self.settings["shortcut"]),
             (_("Start or stop in the window"), "<Control>Return"),
+            (_("What Buddy sees and decides"), "<Control>d"),
             (_("Preferences"), "<Control>comma"),
             (_("Quit"), "<Control>q"),
         ):

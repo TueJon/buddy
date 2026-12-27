@@ -20,9 +20,9 @@ flowchart TB
 ```
 
 1. The worker records the screens through Mutter or the desktop portal and packs them into one picture. Mutter can put a window that fills a monitor on it past the compositor, and a recorded monitor then gives no picture. So Buddy records each monitor as an area of the desktop, which always gives one (`gnome.py`). Only a monitor whose current mode Mutter does not list is still recorded as a monitor, because its size is not known. The portal only knows monitors, so there the extension keeps every window composed during a session of the app. `buddy-terminal --pick` does without that, because the extension hears nothing of it. The worker opens all screens at the same time (`startup.py`). A screen that gives no picture does not hold up the others: it stays dark, the worker refuses input there (`unseen.py`), and it joins as soon as its first picture arrives.
-2. Chrome holds the microphone and streams it to the recognizer. Words arrive while you speak.
+2. Chrome holds the microphone and streams it to the recognizer. Words arrive while you speak. The connection takes a few seconds, and the user does not wait for it: `early.py` records from the first moment on, or takes over the sound after the wake word from its listener. Once the call stands, `early.js` plays it into the call a quarter faster at the same pitch and with shorter pauses, until it has caught up. In the next pause the microphone itself takes over. The planner warms up meanwhile, and the first plan waits for it.
 3. Every few words `providers/eager.js` asks the planner for the next step, with the conversation, the inputs so far and the current picture of the screens. Up to two requests overlap and the first that acts makes the other one stale.
-4. `eager.js` judges what the step sets off. A step that sends, approves, buys or deletes waits for a yes.
+4. `eager.js` judges what the step sets off. A step that deletes, buys or signs waits for a yes.
 5. `engine.js` checks the target against the current picture and the worker sends the input.
 6. After each finished sentence a second recognition corrects misheard words.
 
@@ -36,18 +36,32 @@ flowchart TB
 
 The application never sees sound or pictures. The key is only in the environment of the service, and the worker does not get it.
 
+## Which model, and all the numbers
+
+`PLANNERS` in `providers/__init__.py` lists the models and efforts for each way to the planner. `brain` turns the settings into one choice and falls back to the first entry for anything that is not listed.
+
+The ChatGPT plan refuses `gpt-6.1-terra` and `gpt-6.2-sol` with a 429 for up to a minute after about five quick questions, in new conversations and new processes too. `codex.py` then gives the same question to the model in `SPARE` at once, stops Codex's own tries and goes back after `REST` seconds.
+
+`tuning.py` is the table of all waits, limits and sizes. The app shows it under Preferences, Values. A knob for the adapter or the engine can be changed there and counts from the next session on. The others are read from the code that uses them. Each session writes the values and the model it used into its log.
+
 ## The question before a final step
 
-The planner flags steps that reach other people or are final, but it does not flag all of them. So `eager.js` judges every step itself, without that flag:
+Buddy does what the user asks to the end: it runs commands, sends, saves and publishes. Only three kinds of steps wait for a yes, given with the mouse or in words: deleting, buying and signing something binding. The planner flags them, but not all of them. So `eager.js` judges every step itself:
 
-1. The planner has to copy the words on the control into `on`. `HARM` holds the words that send, approve, buy or delete. One of them on a short label holds the step back at once. Typed commands are judged by their text (`SHELL`). `caret` remembers what was typed since the last click, also after Tab or End, so Enter and Space are judged by what they submit. Enter on something that a key of the same call has only just brought up, such as the last command, is refused, because nobody has seen it.
-2. Doubt, such as an icon, “OK”, a long label or a click while typed text waits, leads to a second look: `closeup` in `engine.js` enlarges the spot and `LOOKER` in `providers/__init__.py` reads it. That conversation is not told what the plan is, because it would only agree with it. It takes about a second and most steps do not need it. Its answer is only used again while the picture of the spot stays the same.
-3. A click on a control that cannot be read is refused. If the second look fails, the step waits for a yes.
-4. `answered` and `agreed` read the yes from the user's own words, not from the planner. It has to begin after the question, and every word of it has to belong to a yes: “yes, to Peter” or “delete all of them?” is asked about again. It lapses with a new sentence.
+1. The planner has to copy the words on the control into `on`. `HARM` holds the words that delete, buy or sign. One of them on a short label holds the step back at once. Typed commands are judged by their text (`SHELL`). `caret` remembers what was typed since the last click, also after Tab or End, so Enter and Space are judged by what they submit.
+2. A hint leads to a second look: a trash icon, a long label with such a word, or a label that says nothing, such as “OK”, after the user asked for something final. `closeup` in `engine.js` enlarges the spot and `LOOKER` in `providers/__init__.py` reads it. That conversation is not told what the plan is, because it would only agree with it. It takes about a second and most steps do not need it. Its answer is only used again while the picture of the spot stays the same.
+3. If the second look cannot read the control, the click is refused. If the look fails, the step waits for a yes.
+4. `answered` and `agreed` read the yes from the user's own words, not from the planner. It has to begin after the question, and every word of it has to belong to a yes: “yes, the first one” or “delete all of them?” is asked about again. It lapses with a new sentence.
 5. `matches` compares the control with the question. The yes covers one step of the same kind, at the same place, on a label that says no more than the question did. “Delete all” needs its own yes, and so does Delete after Ctrl+A. Two final acts in one call are refused.
-6. `deed` decides whether a question of the planner counts. “Shall I send it to Anna?” does. A question with “or”, with “not”, or about a name that only contains such a word does not.
+6. `deed` decides whether a question of the planner counts. “Shall I delete the note?” does. A question with “or”, with “not”, or about a name that only contains such a word does not.
+
+Enter after typed text waits for the pause at the end of the sentence (`submits`), because half a sentence can be half a command. The text itself is typed at once.
 
 Only the planner's own words tell the program what is on a control. A harmless label that was misread with full confidence is therefore not noticed.
+
+## The end of a session
+
+`engine.js` owns the end. `{"do":"extend","seconds":N}` moves it, and the event `limit` tells the app the time that is left. OpenAI closes a voice connection when its own limit is reached. `renew` in `eager.js` then opens a new one and keeps the conversation. This is tested against a simulated connection only.
 
 ## The session service
 
@@ -55,7 +69,7 @@ Only the planner's own words tell the program what is on a control. A harmless l
 
 ## The floating window
 
-`extension/` draws it, because only the Shell can keep something on top and place it on Wayland. `window.js` is the window, `orb.js` the ball that follows the voice, `extension.js` the connection to the app, the glow and the ripple. `ui/app.py` sends what to show as one JSON `Status` and owns all wording. `Buddy.message` and `Buddy.notice` in `ui/buddy.py` decide how long something is worth reading.
+`extension/` draws it, because only the Shell can keep something on top and place it on Wayland. `window.js` is the window, `orb.js` the ball that follows the voice, `extension.js` the connection to the app and the ripple. `ui/app.py` sends what to show as one JSON `Status` and owns all wording. `Buddy.message` and `Buddy.notice` in `ui/buddy.py` decide how long something is worth reading.
 
 **The model never sees it.** The window reports the area it covers with `Cover` whenever it moves or changes size: the full size before it grows, and the old place for another 350 ms after it moved or shrank, because the video arrives a little late. `monitors.project` turns the area into one rectangle per shared monitor, and `engine.js` paints it grey in the picture itself, so the planner, the comparison of pictures and a recording get the same. The worker hears of every move at once, also while it takes a picture, greys out the same area in the sharp pictures, and what changes below it does not count as news. The pixels below are kept and come back at once when the window leaves. A click into the grey area is refused, and so is one at a place that was just uncovered, until the model has looked again. Only the current rectangle is lost, not the room it could grow into.
 
